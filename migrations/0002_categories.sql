@@ -1,0 +1,2 @@
+ALTER TABLE stores ADD COLUMN category TEXT;
+ALTER TABLE items ADD COLUMN category TEXT;

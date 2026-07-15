@@ -1,0 +1,1914 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bon-Reader</title>
+<meta name="description" content="Kassenbons fotografieren, automatisch auslesen und auswerten.">
+<meta name="theme-color" content="#FAFAF8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Bon-Reader">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="icon" href="icons/logo.svg" type="image/svg+xml">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #FAFAF8;
+    --card: #FFFFFF;
+    --surface-alt: #F3F4F2;
+    --border: #E4E6E3;
+    --text: #1C1D1F;
+    --text-secondary: #65686D;
+    --text-disabled: #999DA3;
+    --accent: #0B4E5E;
+    --accent-wash: rgba(11, 78, 94, 0.08);
+    --success: #1C7C4C;
+    --success-wash: #E9F5EF;
+    --warning: #B45309;
+    --warning-wash: #FBF0E2;
+    --danger: #C0362C;
+    --danger-wash: #FBEAE8;
+    --info: #2563EB;
+    --radius-input: 12px;
+    --radius-button: 12px;
+    --radius-card: 16px;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1C1D1F;
+      --card: #242B32;
+      --surface-alt: #22262B;
+      --border: #383C41;
+      --text: #FAFAF8;
+      --text-secondary: #A7ABB1;
+      --text-disabled: #6B6F75;
+      --accent: #4FB3C4;
+      --accent-wash: rgba(79, 179, 196, 0.14);
+      --success: #4ADE93;
+      --success-wash: #1A2E24;
+      --warning: #F2A65A;
+      --warning-wash: #332417;
+      --danger: #F0847A;
+      --danger-wash: #34201E;
+      --info: #6FA0F5;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding-bottom: calc(84px + var(--safe-bottom));
+    -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+  header {
+    padding: calc(14px + var(--safe-top)) 20px 14px;
+    text-align: center;
+    background: var(--bg);
+    position: sticky;
+    top: 0;
+    z-index: 5;
+  }
+  header .app-title { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+
+  #offlineBanner {
+    display: none;
+    background: var(--warning-wash);
+    color: var(--warning);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center;
+    padding: 10px 16px;
+  }
+
+  main { max-width: 640px; margin: 0 auto; padding: 4px 16px 8px; }
+
+  h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.01em; margin: 8px 0 4px; }
+  h2 { font-size: 20px; font-weight: 700; margin: 0 0 4px; }
+  h3 { font-size: 17px; font-weight: 600; margin: 0; }
+  .subtitle { color: var(--text-secondary); font-size: 14px; margin: 0 0 20px; }
+
+  nav {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    display: flex;
+    background: var(--card);
+    border-top: 1px solid var(--border);
+    padding-bottom: var(--safe-bottom);
+    z-index: 10;
+  }
+  nav button {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 10px 0 8px;
+    margin: 6px 6px 0;
+    background: none;
+    border: none;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-family: inherit;
+  }
+  nav button svg { width: 23px; height: 23px; }
+  nav button.active { color: var(--accent); background: var(--accent-wash); }
+
+  .tab { display: none; }
+  .tab.active { display: block; animation: fade-in 200ms ease; }
+  @keyframes fade-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  .card > h3 { margin-bottom: 2px; }
+  .card-hint { color: var(--text-secondary); font-size: 14px; margin: 2px 0 14px; }
+
+  button.primary, button.secondary, button.text-btn, button.danger-text, label.primary, label.secondary {
+    font-family: inherit;
+    cursor: pointer;
+    transition: transform 120ms ease, opacity 120ms ease, background-color 120ms ease;
+  }
+  button.primary:active, button.secondary:active, label.primary:active, label.secondary:active { transform: scale(0.98); }
+  button.primary, label.primary {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius-button);
+    min-height: 48px;
+    padding: 0 20px;
+    font-size: 16px;
+    font-weight: 600;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  label.primary svg { width: 20px; height: 20px; flex-shrink: 0; }
+  button.primary:disabled { opacity: 0.5; cursor: default; }
+  button.secondary, label.secondary {
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: var(--radius-button);
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 15px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+  }
+  button.text-btn {
+    background: none;
+    border: none;
+    color: var(--accent);
+    font-size: 15px;
+    font-weight: 600;
+    padding: 8px 2px;
+  }
+  button.danger-text {
+    background: none;
+    border: none;
+    color: var(--danger);
+    font-size: 15px;
+    font-weight: 600;
+    padding: 8px 2px;
+  }
+  .icon-btn {
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: 6px;
+    display: flex;
+    border-radius: 8px;
+  }
+  .icon-btn svg { width: 18px; height: 18px; }
+
+  label.field-label {
+    display: block;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    margin: 16px 0 6px;
+  }
+  label.field-label:first-child { margin-top: 0; }
+  .required-hint { color: var(--text-secondary); font-size: 13px; margin: 0 0 4px; }
+
+  input, select {
+    width: 100%;
+    min-height: 48px;
+    padding: 0 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-input);
+    background: var(--card);
+    color: var(--text);
+    font-size: 16px;
+    font-family: inherit;
+  }
+  input:focus, select:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-wash);
+  }
+  input::placeholder { color: var(--text-disabled); }
+
+  .field-suffix { position: relative; }
+  .field-suffix input { padding-right: 42px; }
+  .field-suffix .unit {
+    position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
+    color: var(--text-secondary); font-size: 15px; pointer-events: none;
+  }
+
+  table { width: 100%; border-collapse: collapse; margin-top: 4px; font-size: 15px; }
+  th, td { text-align: left; padding: 9px 6px; border-bottom: 1px solid var(--border); }
+  th { color: var(--text-secondary); font-size: 13px; font-weight: 500; }
+  td.num, th.num { text-align: right; }
+  .table-scroll { overflow-x: auto; }
+  th.sortable { cursor: pointer; white-space: nowrap; user-select: none; }
+  th.sortable .sort-arrow { font-size: 10px; margin-left: 2px; opacity: 0.6; }
+  .row-clickable { cursor: pointer; }
+  .row-clickable:active { background: var(--surface-alt); }
+
+  .item-row-block { margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-alt); }
+  .item-row-top { display: flex; gap: 8px; align-items: center; }
+  .item-row-top input { flex: 1; min-height: 44px; padding: 0 10px; font-size: 15px; background: var(--card); }
+  .item-row-bottom { display: grid; grid-template-columns: 56px 68px 68px 1fr; gap: 6px; margin-top: 8px; }
+  .item-row-bottom input, .item-row-bottom select { min-height: 44px; padding: 0 8px; font-size: 13px; background: var(--card); }
+
+  .row-list .card { cursor: pointer; padding: 16px 20px; }
+  .row-list .card:active { background: var(--surface-alt); }
+  .muted { color: var(--text-secondary); font-size: 14px; }
+  .flex { display: flex; gap: 10px; }
+  .flex > * { flex: 1; }
+  .flex.align-center { align-items: center; }
+
+  img.preview { width: 100%; border-radius: 12px; margin-top: 10px; display: block; }
+
+  .status { text-align: center; padding: 32px 16px; color: var(--text-secondary); font-size: 15px; }
+  .spinner {
+    width: 20px; height: 20px; border-radius: 50%;
+    border: 2.5px solid var(--border); border-top-color: var(--accent);
+    animation: spin 700ms linear infinite; display: inline-block; vertical-align: middle; margin-right: 8px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .back-link {
+    color: var(--accent); cursor: pointer; margin-bottom: 14px;
+    display: inline-flex; align-items: center; gap: 4px; font-weight: 600; font-size: 15px;
+  }
+
+  /* Empty state */
+  .empty-state { text-align: center; padding: 40px 20px; }
+  .empty-state h3 { margin-bottom: 8px; }
+  .empty-state p { color: var(--text-secondary); font-size: 15px; margin: 0 0 20px; }
+
+  /* Notices: info / warning / success / recommendation */
+  .notice {
+    display: flex; gap: 10px; padding: 14px 16px; border-radius: 12px; font-size: 14px; margin-bottom: 16px;
+  }
+  .notice svg { width: 20px; height: 20px; flex-shrink: 0; margin-top: 1px; }
+  .notice-info { background: var(--surface-alt); color: var(--text); }
+  .notice-info svg { color: var(--info); }
+  .notice-warning { background: var(--warning-wash); color: var(--text); }
+  .notice-warning svg { color: var(--warning); }
+  .notice-success { background: var(--success-wash); color: var(--text); }
+  .notice-success svg { color: var(--success); }
+
+  /* Toast (lightweight success/error confirmation, replaces blocking alert()) */
+  #toast {
+    position: fixed; left: 50%; top: calc(12px + var(--safe-top));
+    transform: translateX(-50%) translateY(-12px);
+    background: var(--text); color: var(--bg);
+    padding: 12px 18px; border-radius: 999px; font-size: 14px; font-weight: 600;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+    z-index: 100; opacity: 0; transition: opacity 220ms ease, transform 220ms ease;
+    max-width: 88vw; text-align: center;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast.toast-danger { background: var(--danger); color: #fff; }
+  #toast.toast-success { background: var(--success); color: #fff; }
+
+  /* Hero metric + supporting stats (Auswertung) */
+  .stat-tiles { display: flex; gap: 12px; margin-bottom: 16px; }
+  .stat-tile { flex: 1; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 16px; }
+  .stat-tile .label { font-size: 12px; color: var(--text-secondary); font-weight: 500; margin-bottom: 4px; }
+  .stat-tile .value { font-size: 22px; font-weight: 700; }
+  .stat-tile .compare { font-size: 13px; color: var(--text-secondary); margin-top: 2px; }
+  .stat-tile .compare.up { color: var(--danger); }
+  .stat-tile .compare.down { color: var(--success); }
+
+  .year-stepper { display: flex; align-items: center; gap: 10px; }
+  .year-stepper button { background: none; border: none; color: var(--text-secondary); cursor: pointer; padding: 6px; display: flex; }
+  .year-stepper button svg { width: 20px; height: 20px; }
+  .year-stepper span { font-weight: 600; font-size: 15px; min-width: 44px; text-align: center; }
+
+  /* Shared filter bar (Zeitraum / Markt / Marktkategorie) driving every card below it */
+  .filter-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+  .filter-row:last-of-type { margin-bottom: 0; }
+  .filter-field { flex: 1; min-width: 130px; }
+  .filter-field select, .filter-field input { min-height: 44px; font-size: 14px; }
+
+  /* Datenqualitäts-Badges in der Bon-Tabelle */
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .badge-ok { background: var(--success-wash); color: var(--success); }
+  .badge-warning { background: var(--warning-wash); color: var(--warning); }
+
+  /* Multiple-choice filter (Markt / Marktkategorie) */
+  .multiselect { position: relative; }
+  .multiselect-toggle {
+    width: 100%; text-align: left; background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius-input); min-height: 44px; padding: 0 14px; font-size: 14px;
+    color: var(--text); font-family: inherit; cursor: pointer;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .multiselect-panel {
+    display: none; position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 20;
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.18); flex-direction: column;
+  }
+  .multiselect-panel.open { display: flex; }
+  .multiselect-search { margin-bottom: 8px; min-height: 40px; font-size: 14px; }
+  .multiselect-list { overflow-y: auto; max-height: 200px; display: flex; flex-direction: column; gap: 1px; }
+  .multiselect-item {
+    display: flex; align-items: center; gap: 9px; padding: 7px 4px; font-size: 14px; cursor: pointer; border-radius: 6px;
+  }
+  .multiselect-item:active { background: var(--surface-alt); }
+  .multiselect-item input { width: auto; min-height: auto; flex-shrink: 0; }
+  .multiselect-actions { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
+  .multiselect-actions .secondary { flex: 0 0 auto; padding: 0 14px; min-height: 36px; }
+  .multiselect-actions .text-btn { padding: 6px 4px; flex-shrink: 0; }
+
+  .bar-chart-bars { display: flex; align-items: flex-end; gap: 5px; height: 130px; margin-top: 16px; }
+  .bar-chart-bars .bar {
+    flex: 1; background: var(--accent); border-radius: 5px 5px 2px 2px; min-height: 3px; position: relative;
+    transition: height 260ms ease;
+  }
+  .bar-chart-bars .bar.empty { background: var(--surface-alt); }
+  .bar-chart-labels { display: flex; gap: 5px; margin-top: 6px; }
+  .bar-chart-labels span { flex: 1; text-align: center; font-size: 11px; color: var(--text-secondary); }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; min-width: 0; min-height: 0; padding: 0; margin: -1px; overflow: hidden;
+    clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+  }
+  /* input[type=file] resists being shrunk via clip/height in some browsers (its native
+     control has its own minimum intrinsic size) — moved off-screen instead, which sidesteps
+     that entirely. Still focusable/keyboard-operable; the visible "Bon fotografieren" label
+     triggers it via the standard label[for] mechanism. */
+  .file-input-hidden {
+    position: absolute;
+    left: -9999px;
+    top: -9999px;
+    opacity: 0;
+  }
+
+  .app-footer {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 28px 0 16px; color: var(--text-disabled); font-size: 12px;
+  }
+  /* The signet's own fill colors (anthracite/petrol) are fixed in the SVG, so on a dark
+     page background it would nearly disappear. A small fixed light backing keeps it
+     visible in both themes without recoloring, stretching, or shadowing the logo itself. */
+  .app-footer .logo-badge {
+    width: 22px; height: 22px; border-radius: 50%; background: #FAFAF8;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    border: 1px solid rgba(0,0,0,0.06);
+  }
+  .app-footer .logo-badge img { width: 14px; height: 14px; }
+</style>
+</head>
+<body>
+
+<div id="offlineBanner">Du bist offline. Neue Bons können erst nach Verbindung erfasst werden.</div>
+
+<header><span class="app-title">Bon-Reader</span></header>
+
+<main>
+  <section id="tab-capture" class="tab active">
+    <h1>Bon erfassen</h1>
+    <p class="subtitle">Fotografiere einen Kassenbon – die App liest Markt, Artikel und Preise automatisch aus.</p>
+
+    <div class="card">
+      <h3>Kassenbon fotografieren</h3>
+      <p class="card-hint">Achte auf gute Beleuchtung und dass der ganze Bon sichtbar ist.</p>
+      <input type="file" accept="image/*" capture="environment" id="fileInput" class="file-input-hidden">
+      <label for="fileInput" class="primary" id="fileLabel">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="14" r="3.4"/></svg>
+        <span id="fileLabelText">Bon fotografieren</span>
+      </label>
+      <img id="preview" class="preview" style="display:none">
+      <button class="primary" id="btnParse" style="margin-top:14px; display:none;">Bon auslesen</button>
+      <div id="parseStatus" class="status" style="display:none;"></div>
+    </div>
+
+    <form id="reviewForm" class="card" style="display:none;">
+      <h3>Bon prüfen &amp; bestätigen</h3>
+      <p class="card-hint">Automatisch erkannte Werte – bitte kurz prüfen und bei Bedarf korrigieren.</p>
+      <p class="required-hint">Alle Felder sind erforderlich, sofern nicht als „optional" gekennzeichnet.</p>
+
+      <label class="field-label">Markt</label>
+      <input name="store_name" required>
+      <label class="field-label">Adresse (optional)</label>
+      <input name="store_address">
+      <label class="field-label">Kategorie</label>
+      <select name="store_category" id="storeCategorySelect">
+        <option value="">Bitte wählen</option>
+        <option>Supermarkt</option>
+        <option>Bäckerei</option>
+        <option>Restaurant</option>
+        <option>Café</option>
+        <option>Baumarkt</option>
+        <option>Drogerie</option>
+        <option>Sonstiges</option>
+      </select>
+      <div class="flex">
+        <div>
+          <label class="field-label">Datum</label>
+          <input name="purchase_date" type="date">
+        </div>
+        <div>
+          <label class="field-label">Währung</label>
+          <input name="currency" value="EUR">
+        </div>
+      </div>
+      <label class="field-label">Summe (Gesamtbetrag)</label>
+      <div class="field-suffix">
+        <input name="receipt_total" type="number" step="0.01" inputmode="decimal">
+        <span class="unit">€</span>
+      </div>
+
+      <label class="field-label">Positionen</label>
+      <div id="itemsEditor"></div>
+      <button type="button" class="secondary" id="btnAddItem" style="margin-top:10px;">+ Position hinzufügen</button>
+
+      <button type="submit" class="primary" style="margin-top:20px;">Bon speichern</button>
+    </form>
+  </section>
+
+  <section id="tab-receipts" class="tab">
+    <h1>Deine Bons</h1>
+    <p class="subtitle">Alle erfassten Kassenbons im Überblick.</p>
+    <div id="receiptsList" class="row-list"></div>
+    <div id="receiptDetail" style="display:none;"></div>
+  </section>
+
+  <section id="tab-markets" class="tab">
+    <h1>Märkte</h1>
+    <p class="subtitle">Ketten und Filialen im Vergleich.</p>
+
+    <div class="stat-tiles">
+      <div class="stat-tile">
+        <div class="label">Ketten</div>
+        <div class="value" id="marketsChainCount">–</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Märkte gesamt</div>
+        <div class="value" id="marketsStoreCount">–</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Ketten im Vergleich</h3>
+      <p class="card-hint">Über alle Filialen einer Kette zusammengefasst.</p>
+      <div id="chainsResult"></div>
+    </div>
+
+    <div class="card">
+      <h3>Märkte im Detail</h3>
+      <p class="card-hint">Auf eine Spaltenüberschrift tippen zum Sortieren.</p>
+      <div id="marketsResult"></div>
+    </div>
+  </section>
+
+  <section id="tab-products" class="tab">
+    <h1>Produkte</h1>
+    <p class="subtitle">Alle erfassten Artikel — Name, Marke und Kategorie lassen sich korrigieren.</p>
+
+    <div class="card">
+      <input id="productsSearch" placeholder="Produkt suchen …">
+    </div>
+
+    <div class="stat-tiles">
+      <div class="stat-tile">
+        <div class="label">Produkte</div>
+        <div class="value" id="productsCount">–</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Ohne Kategorie</div>
+        <div class="value" id="productsUncategorized">–</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <p class="card-hint">Auf ein Produkt tippen, um Name, Marke oder Kategorie zu korrigieren.</p>
+      <div id="productsResult"></div>
+    </div>
+    <div id="productEditWrap" style="display:none;"></div>
+  </section>
+
+  <section id="tab-analytics" class="tab">
+    <h1>Auswertung</h1>
+    <p class="subtitle">Deine Ausgaben auf einen Blick.</p>
+
+    <div class="card">
+      <h3>Filter</h3>
+      <p class="card-hint">Gilt für alle Auswertungen auf dieser Seite.</p>
+      <div class="filter-row">
+        <div class="filter-field">
+          <label class="field-label">Zeitraum</label>
+          <select id="filterMode">
+            <option value="monat">Monat</option>
+            <option value="jahr">Jahr</option>
+            <option value="zeitraum">Zeitraum</option>
+            <option value="gesamt">Gesamter Zeitraum</option>
+          </select>
+        </div>
+        <div class="filter-field" id="filterMonatWrap">
+          <label class="field-label">&nbsp;</label>
+          <input type="month" id="filterMonat">
+        </div>
+        <div class="filter-field" id="filterJahrWrap" style="display:none;">
+          <label class="field-label">&nbsp;</label>
+          <select id="filterJahr"></select>
+        </div>
+      </div>
+      <div class="filter-row" id="filterZeitraumWrap" style="display:none;">
+        <div class="filter-field">
+          <label class="field-label">Von</label>
+          <input type="date" id="filterVon">
+        </div>
+        <div class="filter-field">
+          <label class="field-label">Bis</label>
+          <input type="date" id="filterBis">
+        </div>
+      </div>
+      <div class="filter-row" id="filterCompareWrap">
+        <div class="filter-field">
+          <label class="field-label">Vergleichszeitraum</label>
+          <select id="filterCompareMode">
+            <option value="previous_period">Vorheriger Zeitraum gleicher Länge</option>
+            <option value="previous_month">Vormonat</option>
+            <option value="previous_year">Vorjahreszeitraum</option>
+            <option value="none">Kein Vergleich</option>
+          </select>
+        </div>
+      </div>
+      <div class="filter-row">
+        <div class="filter-field multiselect">
+          <label class="field-label">Markt</label>
+          <button type="button" class="multiselect-toggle" id="filterStoreToggle">Alle Märkte</button>
+          <div class="multiselect-panel" id="filterStorePanel">
+            <input type="text" class="multiselect-search" id="filterStoreSearch" placeholder="Markt suchen …">
+            <div class="multiselect-list" id="filterStoreList"></div>
+            <div class="multiselect-actions">
+              <button type="button" class="text-btn" id="filterStoreAll">Alle</button>
+              <button type="button" class="text-btn" id="filterStoreNone">Keine</button>
+              <button type="button" class="secondary" id="filterStoreDone">Fertig</button>
+            </div>
+          </div>
+        </div>
+        <div class="filter-field multiselect">
+          <label class="field-label">Marktkategorie</label>
+          <button type="button" class="multiselect-toggle" id="filterCategoryToggle">Alle Kategorien</button>
+          <div class="multiselect-panel" id="filterCategoryPanel">
+            <div class="multiselect-list" id="filterCategoryList"></div>
+            <div class="multiselect-actions">
+              <button type="button" class="text-btn" id="filterCategoryAll">Alle</button>
+              <button type="button" class="text-btn" id="filterCategoryNone">Keine</button>
+              <button type="button" class="secondary" id="filterCategoryDone">Fertig</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <button type="button" class="text-btn" id="btnResetFilter" style="padding:8px 2px 0;">Filter zurücksetzen</button>
+    </div>
+
+    <div class="card">
+      <h3>Märkte zusammenführen</h3>
+      <p class="card-hint">Falls ein Markt unter mehreren Schreibweisen erfasst wurde (z. B. Tippfehler in der Adresse).</p>
+      <label class="field-label">Diesen Markt …</label>
+      <select id="mergeFrom"></select>
+      <label class="field-label">… zusammenführen in diesen Markt</label>
+      <select id="mergeInto"></select>
+      <button type="button" class="secondary" id="btnMergeStores" style="margin-top:12px;">Zusammenführen</button>
+      <p class="card-hint" id="mergeHint" style="margin-top:10px;">Alle Bons des ersten Markts werden dem zweiten zugeordnet. Zukünftige Scans mit derselben Schreibweise landen automatisch beim zusammengeführten Markt.</p>
+    </div>
+
+    <div class="stat-tiles">
+      <div class="stat-tile">
+        <div class="label">Gesamtausgaben</div>
+        <div class="value" id="kpiTotal">–</div>
+        <div class="compare" id="kpiTotalCompare"></div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Anzahl Einkäufe</div>
+        <div class="value" id="kpiCount">–</div>
+        <div class="compare" id="kpiCountCompare"></div>
+      </div>
+    </div>
+    <div class="stat-tiles">
+      <div class="stat-tile">
+        <div class="label">Ø Bon</div>
+        <div class="value" id="kpiAvg">–</div>
+        <div class="compare" id="kpiMedian"></div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Positionen je Bon</div>
+        <div class="value" id="kpiItemsPerReceipt">–</div>
+      </div>
+    </div>
+
+    <div class="card" id="monthlyChartCard">
+      <h3>Ausgabenverlauf</h3>
+      <div id="monthlyChart"></div>
+    </div>
+
+    <div class="card" id="storesCard">
+      <h3>Ausgaben pro Markt</h3>
+      <p class="card-hint">Welcher Markt kostet dich am meisten?</p>
+      <div id="storesResult"></div>
+    </div>
+
+    <div class="card">
+      <h3>Ausgaben nach Marktkategorie</h3>
+      <p class="card-hint">Supermarkt, Restaurant, Café &amp; Co. im Vergleich.</p>
+      <div id="storeCategoriesResult"></div>
+    </div>
+
+    <div class="card">
+      <h3>Lebensmittel-Kategorien</h3>
+      <p class="card-hint">Wofür du im Supermarkt am meisten ausgibst.</p>
+      <div id="itemCategoriesResult"></div>
+    </div>
+
+    <div class="card">
+      <h3>Letzte Einkäufe</h3>
+      <p class="card-hint">Im gewählten Zeitraum, mit Hinweis auf Datenprobleme.</p>
+      <div id="recentReceiptsResult"></div>
+    </div>
+
+    <div class="card">
+      <h3>Preisvergleich</h3>
+      <p class="card-hint">Vergleiche Preise desselben Artikels über mehrere Märkte.</p>
+      <div class="flex">
+        <input id="productSearch" placeholder="z. B. Milch">
+        <button class="secondary" id="btnSearchProduct" style="flex:0 0 auto;">Vergleichen</button>
+      </div>
+      <div id="productResult"></div>
+    </div>
+
+    <div class="app-footer">
+      <span class="logo-badge"><img src="icons/logo.svg" alt="TB Signet"></span>
+      <span>Bon-Reader von TB</span>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button data-tab="tab-capture" class="active">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="14" r="3.4"/></svg>
+    Erfassen
+  </button>
+  <button data-tab="tab-receipts">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-2.5-1.5L13 21l-1-1.4-1 1.4-2.5-1.5L6 21V3Z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
+    Bons
+  </button>
+  <button data-tab="tab-markets">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V9l8-5 8 5v12"/><path d="M9 21v-6h6v6M4 21h16"/></svg>
+    Märkte
+  </button>
+  <button data-tab="tab-products">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 8 12 3 4 8v12h16Z"/><path d="M8 21v-6h8v6"/></svg>
+    Produkte
+  </button>
+  <button data-tab="tab-analytics">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M12 20V4M20 20v-7"/><path d="M4 20h16"/></svg>
+    Auswertung
+  </button>
+</nav>
+
+<script>
+const API = 'https://kassenbon-tracker.torstenbull.workers.dev';
+
+const ITEM_CATEGORIES = ['Obst & Gemüse', 'Fleisch, Wurst & Fisch', 'Milchprodukte & Eier', 'Brot & Backwaren', 'Getränke', 'Süßes & Snacks', 'Tiefkühlkost', 'Drogerie & Haushalt', 'Sonstiges'];
+function itemCategoryOptionsHtml(selected) {
+  return '<option value="">Kategorie (optional)</option>' +
+    ITEM_CATEGORIES.map((c) => `<option value="${c}" ${c === selected ? 'selected' : ''}>${c}</option>`).join('');
+}
+
+const ICON_INFO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01" stroke-linecap="round"/></svg>';
+const ICON_WARNING = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="M12 3.5 21.5 20h-19L12 3.5Z"/><path d="M12 10v4M12 17v.01" stroke-linecap="round"/></svg>';
+const ICON_SUCCESS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 5-5.5"/></svg>';
+
+function fmtMoney(n, currency) {
+  if (n == null) return '–';
+  return n.toLocaleString('de-DE', { style: 'currency', currency: currency || 'EUR' });
+}
+
+function showToast(message, type = 'success') {
+  let toast = document.getElementById('toast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'toast';
+    document.body.appendChild(toast);
+  }
+  toast.className = type === 'danger' ? 'toast-danger' : 'toast-success';
+  toast.textContent = message;
+  requestAnimationFrame(() => toast.classList.add('show'));
+  clearTimeout(toast._timer);
+  toast._timer = setTimeout(() => toast.classList.remove('show'), 2800);
+}
+
+// Friendly, non-technical copy per context — the real error is logged to the console
+// for debugging, never shown to the user (calm, precise, no internal error codes).
+function friendlyError(context, e) {
+  console.error(`[${context}]`, e);
+  const map = {
+    parse: 'Der Bon konnte gerade nicht ausgelesen werden. Prüfe die Verbindung und versuche es erneut.',
+    save: 'Der Bon konnte gerade nicht gespeichert werden. Deine Eingaben bleiben erhalten. Prüfe die Verbindung und versuche es erneut.',
+    load: 'Die Daten konnten gerade nicht geladen werden. Versuche es erneut.',
+    delete: 'Der Bon konnte gerade nicht gelöscht werden. Versuche es erneut.',
+  };
+  return map[context] || map.load;
+}
+
+function notice(type, text) {
+  const icon = type === 'warning' ? ICON_WARNING : type === 'success' ? ICON_SUCCESS : ICON_INFO;
+  return `<div class="notice notice-${type}">${icon}<span>${text}</span></div>`;
+}
+
+async function apiGet(path) {
+  const r = await fetch(API + path);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+  return r.json();
+}
+async function apiSend(method, path, body) {
+  const r = await fetch(API + path, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+  if (r.status === 204) return null;
+  return r.json();
+}
+async function apiDelete(path) {
+  const r = await fetch(API + path, { method: 'DELETE' });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+}
+
+// POST /api/receipts warns with 409 if a receipt already exists for the same store+date.
+// Ask the user once; if they confirm, resend with confirm_duplicate: true to save anyway.
+async function saveReceiptWithDuplicateCheck(payload) {
+  const r = await fetch(API + '/api/receipts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (r.status === 409) {
+    const data = await r.json();
+    const details = data.existing_receipts.map((e) => fmtMoney(e.total_amount)).join(', ');
+    if (!confirm(`Für ${payload.store_name} am ${payload.purchase_date} gibt es bereits einen Bon über ${details}. Trotzdem speichern?`)) {
+      throw new Error('Speichern abgebrochen.');
+    }
+    return saveReceiptWithDuplicateCheck({ ...payload, confirm_duplicate: true });
+  }
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+  return r.json();
+}
+
+// ---------- Offline state ----------
+function updateOnlineStatus() {
+  document.getElementById('offlineBanner').style.display = navigator.onLine ? 'none' : 'block';
+}
+window.addEventListener('online', updateOnlineStatus);
+window.addEventListener('offline', updateOnlineStatus);
+updateOnlineStatus();
+
+// ---------- Tab navigation ----------
+document.querySelectorAll('nav button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('nav button').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(btn.dataset.tab).classList.add('active');
+    if (btn.dataset.tab === 'tab-receipts') loadReceiptsList();
+    if (btn.dataset.tab === 'tab-analytics') loadAnalytics();
+    if (btn.dataset.tab === 'tab-markets') loadMarkets();
+    if (btn.dataset.tab === 'tab-products') loadProducts();
+  });
+});
+
+// ---------- Capture / Parse / Confirm ----------
+async function compressImage(file, maxLongEdge = 1600, quality = 0.8) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, maxLongEdge / Math.max(bitmap.width, bitmap.height));
+  const w = Math.round(bitmap.width * scale);
+  const h = Math.round(bitmap.height * scale);
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, w, h);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+  const base64 = await new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result.split(',')[1]);
+    reader.readAsDataURL(blob);
+  });
+  return { base64, mediaType: 'image/jpeg', previewUrl: URL.createObjectURL(blob) };
+}
+
+let currentImage = null; // { base64, mediaType }
+
+const fileInput = document.getElementById('fileInput');
+const preview = document.getElementById('preview');
+const btnParse = document.getElementById('btnParse');
+const parseStatus = document.getElementById('parseStatus');
+const reviewForm = document.getElementById('reviewForm');
+const itemsEditor = document.getElementById('itemsEditor');
+const fileLabel = document.getElementById('fileLabel');
+const fileLabelText = document.getElementById('fileLabelText');
+
+function resetCaptureCard() {
+  fileLabel.classList.remove('secondary');
+  fileLabel.classList.add('primary');
+  fileLabelText.textContent = 'Bon fotografieren';
+  preview.style.display = 'none';
+  btnParse.style.display = 'none';
+  btnParse.disabled = false;
+  fileInput.value = '';
+  currentImage = null;
+}
+
+fileInput.addEventListener('change', async () => {
+  const file = fileInput.files[0];
+  if (!file) return;
+  parseStatus.style.display = 'none';
+  reviewForm.style.display = 'none';
+  const compressed = await compressImage(file);
+  currentImage = { base64: compressed.base64, mediaType: compressed.mediaType };
+  preview.src = compressed.previewUrl;
+  preview.style.display = 'block';
+  fileLabel.classList.remove('primary');
+  fileLabel.classList.add('secondary');
+  fileLabelText.textContent = 'Anderes Foto wählen';
+  btnParse.style.display = 'flex';
+  btnParse.disabled = false;
+});
+
+function addItemRow(item) {
+  const row = document.createElement('div');
+  row.className = 'item-row-block';
+  row.innerHTML = `
+    <div class="item-row-top">
+      <input class="it-name" placeholder="Artikel" value="${(item?.name ?? '').replace(/"/g, '&quot;')}">
+      <button type="button" class="icon-btn" title="Position entfernen" aria-label="Position entfernen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="item-row-bottom">
+      <input class="it-qty" type="number" step="0.01" inputmode="decimal" placeholder="Menge" value="${item?.quantity ?? 1}">
+      <input class="it-unit" type="number" step="0.01" inputmode="decimal" placeholder="Preis/Stk" value="${item?.unit_price ?? ''}">
+      <input class="it-total" type="number" step="0.01" inputmode="decimal" placeholder="Summe" value="${item?.total_price ?? ''}">
+      <select class="it-category">${itemCategoryOptionsHtml(item?.category || '')}</select>
+    </div>
+  `;
+  row.querySelector('button').addEventListener('click', () => row.remove());
+  itemsEditor.appendChild(row);
+}
+
+document.getElementById('btnAddItem').addEventListener('click', () => addItemRow());
+
+btnParse.addEventListener('click', async () => {
+  parseStatus.style.display = 'block';
+  parseStatus.innerHTML = '<span class="spinner"></span>Bon wird ausgelesen …';
+  btnParse.disabled = true;
+  try {
+    const { extraction } = await apiSend('POST', '/api/receipts/parse', {
+      image_base64: currentImage.base64,
+      media_type: currentImage.mediaType,
+    });
+    parseStatus.style.display = 'none';
+    reviewForm.style.display = 'block';
+    preview.style.display = 'none';
+    btnParse.style.display = 'none';
+    reviewForm.store_name.value = extraction.store_name || '';
+    reviewForm.store_address.value = extraction.store_address || '';
+    reviewForm.store_category.value = extraction.store_category || '';
+    reviewForm.purchase_date.value = extraction.purchase_date || '';
+    reviewForm.currency.value = extraction.currency || 'EUR';
+    reviewForm.receipt_total.value = extraction.receipt_total ?? '';
+    itemsEditor.innerHTML = '';
+    (extraction.items || []).forEach(addItemRow);
+    if (!extraction.items || !extraction.items.length) addItemRow();
+    reviewForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) {
+    parseStatus.innerHTML = notice('warning', friendlyError('parse', e));
+  } finally {
+    btnParse.disabled = false;
+  }
+});
+
+reviewForm.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const submitBtn = reviewForm.querySelector('button[type="submit"]');
+  submitBtn.disabled = true;
+  try {
+    const items = [...itemsEditor.querySelectorAll('.item-row-block')].map((row) => ({
+      name: row.querySelector('.it-name').value,
+      quantity: parseFloat(row.querySelector('.it-qty').value) || 1,
+      unit_price: row.querySelector('.it-unit').value ? parseFloat(row.querySelector('.it-unit').value) : null,
+      total_price: parseFloat(row.querySelector('.it-total').value) || 0,
+      category: row.querySelector('.it-category').value || null,
+    }));
+    await saveReceiptWithDuplicateCheck({
+      store_name: reviewForm.store_name.value,
+      store_address: reviewForm.store_address.value,
+      store_category: reviewForm.store_category.value || null,
+      purchase_date: reviewForm.purchase_date.value || null,
+      currency: reviewForm.currency.value || 'EUR',
+      receipt_total: reviewForm.receipt_total.value ? parseFloat(reviewForm.receipt_total.value) : null,
+      items,
+      image_base64: currentImage.base64,
+      media_type: currentImage.mediaType,
+    });
+    reviewForm.style.display = 'none';
+    reviewForm.reset();
+    itemsEditor.innerHTML = '';
+    resetCaptureCard();
+    showToast('Bon gespeichert.', 'success');
+  } catch (e) {
+    if (e.message === 'Speichern abgebrochen.') return;
+    showToast(friendlyError('save', e), 'danger');
+  } finally {
+    submitBtn.disabled = false;
+  }
+});
+
+// ---------- Receipts list / detail ----------
+async function loadReceiptsList() {
+  const listEl = document.getElementById('receiptsList');
+  const detailEl = document.getElementById('receiptDetail');
+  detailEl.style.display = 'none';
+  listEl.style.display = 'block';
+  listEl.innerHTML = '<div class="status"><span class="spinner"></span>Lade Bons …</div>';
+  try {
+    const { receipts } = await apiGet('/api/receipts');
+    if (!receipts.length) {
+      listEl.innerHTML = `
+        <div class="empty-state">
+          <h3>Noch keine Bons</h3>
+          <p>Sobald du deinen ersten Kassenbon fotografiert hast, siehst du hier alle erfassten Bons mit ihren Positionen.</p>
+          <button class="secondary" id="btnGoCaptureEmpty">Ersten Bon erfassen</button>
+        </div>`;
+      document.getElementById('btnGoCaptureEmpty').addEventListener('click', () => {
+        document.querySelector('[data-tab="tab-capture"]').click();
+      });
+      return;
+    }
+    listEl.innerHTML = '';
+    receipts.forEach((r) => {
+      const div = document.createElement('div');
+      div.className = 'card';
+      div.innerHTML = `
+        <div class="flex" style="justify-content:space-between;">
+          <strong>${r.store_name}</strong>
+          <span>${fmtMoney(r.total_amount, r.currency)}</span>
+        </div>
+        <div class="muted">${r.purchase_date || 'Kein Datum erkannt'}${r.store_category ? ' · ' + r.store_category : ''}</div>
+      `;
+      div.addEventListener('click', () => loadReceiptDetail(r.id));
+      listEl.appendChild(div);
+    });
+  } catch (e) {
+    listEl.innerHTML = `<div class="status">${notice('warning', friendlyError('load', e))}</div>`;
+  }
+}
+
+const ITEM_TYPE_LABELS = { discount: 'Rabatt', coupon: 'Coupon', deposit: 'Pfand', deposit_return: 'Pfand-Rückgabe', subtotal: 'Zwischensumme', fee: 'Gebühr' };
+
+function renderReceiptView(id, receipt) {
+  const detailEl = document.getElementById('receiptDetail');
+  const itemsRows = receipt.items
+    .map((it) => {
+      const typeLabel = it.item_type && it.item_type !== 'product' ? (ITEM_TYPE_LABELS[it.item_type] || '') : '';
+      const subtitle = typeLabel || it.category || '';
+      return `<tr><td>${it.name}${subtitle ? `<br><span class="muted" style="font-size:12px;">${subtitle}</span>` : ''}</td><td class="num">${it.quantity}</td><td class="num">${fmtMoney(it.total_price, receipt.currency)}</td></tr>`;
+    })
+    .join('');
+  detailEl.innerHTML = `
+    <span class="back-link" id="backToList">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+      Zurück zur Liste
+    </span>
+    <div class="card">
+      <h3>${receipt.store.name}</h3>
+      <div class="muted">${receipt.store.address || ''}</div>
+      <div class="muted">${receipt.purchase_date || 'Kein Datum erkannt'}${receipt.store.chain_name ? ' · ' + receipt.store.chain_name : ''}${receipt.store.category ? ' · ' + receipt.store.category : ''}</div>
+      ${receipt.photo_url ? `<img class="preview" src="${API}${receipt.photo_url}" alt="Foto des Kassenbons von ${receipt.store.name}">` : ''}
+      <table>
+        <thead><tr><th>Artikel</th><th class="num">Menge</th><th class="num">Preis</th></tr></thead>
+        <tbody>${itemsRows}</tbody>
+      </table>
+      <div class="flex" style="justify-content:space-between; margin-top:12px;">
+        <strong>Summe</strong>
+        <strong>${fmtMoney(receipt.total_amount, receipt.currency)}</strong>
+      </div>
+      <div class="flex" style="margin-top:18px;">
+        <button class="secondary" id="btnEditReceipt">Bearbeiten</button>
+        <button class="danger-text" id="btnDeleteReceipt" style="flex:0 0 auto;">Löschen</button>
+      </div>
+    </div>
+  `;
+  document.getElementById('backToList').addEventListener('click', loadReceiptsList);
+  document.getElementById('btnEditReceipt').addEventListener('click', () => renderReceiptEditForm(id, receipt));
+  document.getElementById('btnDeleteReceipt').addEventListener('click', async () => {
+    if (!confirm(`Bon von ${receipt.store.name} löschen? Diese Aktion kann nicht rückgängig gemacht werden.`)) return;
+    try {
+      await apiDelete('/api/receipts/' + id);
+      loadReceiptsList();
+      showToast('Bon gelöscht.', 'success');
+    } catch (e) {
+      showToast(friendlyError('delete', e), 'danger');
+    }
+  });
+}
+
+function renderReceiptEditForm(id, receipt) {
+  const detailEl = document.getElementById('receiptDetail');
+  const itemRowHtml = (it) => `
+    <div class="item-row-block">
+      <div class="item-row-top">
+        <input class="it-name" placeholder="Artikel" value="${(it.name ?? '').replace(/"/g, '&quot;')}">
+        <button type="button" class="icon-btn" title="Position entfernen" aria-label="Position entfernen">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="item-row-bottom">
+        <input class="it-qty" type="number" step="0.01" inputmode="decimal" placeholder="Menge" value="${it.quantity ?? 1}">
+        <input class="it-unit" type="number" step="0.01" inputmode="decimal" placeholder="Preis/Stk" value="${it.unit_price ?? ''}">
+        <input class="it-total" type="number" step="0.01" inputmode="decimal" placeholder="Summe" value="${it.total_price ?? ''}">
+        <select class="it-category">${itemCategoryOptionsHtml(it.category || '')}</select>
+      </div>
+    </div>`;
+  detailEl.innerHTML = `
+    <span class="back-link" id="backToView">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+      Abbrechen
+    </span>
+    <form class="card" id="editForm">
+      <h3>Bon bearbeiten</h3>
+      <label class="field-label">Markt</label>
+      <input name="store_name" required value="${(receipt.store.name ?? '').replace(/"/g, '&quot;')}">
+      <label class="field-label">Adresse (optional)</label>
+      <input name="store_address" value="${(receipt.store.address ?? '').replace(/"/g, '&quot;')}">
+      <label class="field-label">Kategorie</label>
+      <select name="store_category">
+        <option value="">Bitte wählen</option>
+        ${['Supermarkt', 'Bäckerei', 'Restaurant', 'Café', 'Baumarkt', 'Drogerie', 'Sonstiges']
+          .map((c) => `<option ${c === receipt.store.category ? 'selected' : ''}>${c}</option>`)
+          .join('')}
+      </select>
+      <div class="flex">
+        <div>
+          <label class="field-label">Datum</label>
+          <input name="purchase_date" type="date" value="${receipt.purchase_date || ''}">
+        </div>
+        <div>
+          <label class="field-label">Währung</label>
+          <input name="currency" value="${receipt.currency || 'EUR'}">
+        </div>
+      </div>
+      <label class="field-label">Summe (Gesamtbetrag)</label>
+      <div class="field-suffix">
+        <input name="receipt_total" type="number" step="0.01" inputmode="decimal" value="${receipt.total_amount ?? ''}">
+        <span class="unit">€</span>
+      </div>
+
+      <label class="field-label">Positionen</label>
+      <div id="editItemsEditor">${receipt.items.map(itemRowHtml).join('')}</div>
+      <button type="button" class="secondary" id="btnAddEditItem" style="margin-top:10px;">+ Position hinzufügen</button>
+
+      <button type="submit" class="primary" style="margin-top:20px;">Änderungen speichern</button>
+    </form>
+  `;
+  const editItemsEditor = document.getElementById('editItemsEditor');
+  editItemsEditor.querySelectorAll('.item-row-block button').forEach((btn) =>
+    btn.addEventListener('click', () => btn.closest('.item-row-block').remove())
+  );
+  document.getElementById('btnAddEditItem').addEventListener('click', () => {
+    editItemsEditor.insertAdjacentHTML('beforeend', itemRowHtml({}));
+    const rows = editItemsEditor.querySelectorAll('.item-row-block');
+    rows[rows.length - 1].querySelector('button').addEventListener('click', (e) => e.target.closest('.item-row-block').remove());
+  });
+  document.getElementById('backToView').addEventListener('click', () => renderReceiptView(id, receipt));
+  document.getElementById('editForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const form = ev.target;
+    const submitBtn = form.querySelector('button[type="submit"]');
+    submitBtn.disabled = true;
+    try {
+      const items = [...editItemsEditor.querySelectorAll('.item-row-block')].map((row) => ({
+        name: row.querySelector('.it-name').value,
+        quantity: parseFloat(row.querySelector('.it-qty').value) || 1,
+        unit_price: row.querySelector('.it-unit').value ? parseFloat(row.querySelector('.it-unit').value) : null,
+        total_price: parseFloat(row.querySelector('.it-total').value) || 0,
+        category: row.querySelector('.it-category').value || null,
+      }));
+      const { receipt: updated } = await apiSend('PUT', '/api/receipts/' + id, {
+        store_name: form.store_name.value,
+        store_address: form.store_address.value,
+        store_category: form.store_category.value || null,
+        purchase_date: form.purchase_date.value || null,
+        currency: form.currency.value || 'EUR',
+        receipt_total: form.receipt_total.value ? parseFloat(form.receipt_total.value) : null,
+        items,
+      });
+      renderReceiptView(id, updated);
+      showToast('Änderungen gespeichert.', 'success');
+    } catch (e) {
+      showToast(friendlyError('save', e), 'danger');
+      submitBtn.disabled = false;
+    }
+  });
+}
+
+async function loadReceiptDetail(id) {
+  const listEl = document.getElementById('receiptsList');
+  const detailEl = document.getElementById('receiptDetail');
+  listEl.style.display = 'none';
+  detailEl.style.display = 'block';
+  detailEl.innerHTML = '<div class="status"><span class="spinner"></span>Lade Bon …</div>';
+  try {
+    const { receipt } = await apiGet('/api/receipts/' + id);
+    renderReceiptView(id, receipt);
+  } catch (e) {
+    detailEl.innerHTML = `<div class="status">${notice('warning', friendlyError('load', e))}</div>`;
+  }
+}
+
+// ---------- Analytics (dashboard) ----------
+function pad2(n) { return String(n).padStart(2, '0'); }
+function lastDayOfMonth(year, month) { return new Date(year, month, 0).getDate(); }
+
+const now0 = new Date();
+const filterState = {
+  mode: 'monat',
+  year: now0.getFullYear(),
+  month: now0.getMonth() + 1,
+  rangeFrom: '',
+  rangeTo: '',
+  compareMode: 'previous_month',
+  storeIds: [],
+  storeCategories: [],
+};
+const STORE_CATEGORY_LIST = ['Supermarkt', 'Bäckerei', 'Restaurant', 'Café', 'Baumarkt', 'Drogerie', 'Sonstiges'];
+let allStoresCache = [];
+
+function monthBounds(year, month) {
+  return { from: `${year}-${pad2(month)}-01`, to: `${year}-${pad2(month)}-${pad2(lastDayOfMonth(year, month))}` };
+}
+function yearBounds(year) {
+  return { from: `${year}-01-01`, to: `${year}-12-31` };
+}
+// These are pure calendar-date calculations (YYYY-MM-DD strings, no real time-of-day involved),
+// so they're deliberately done in UTC throughout — mixing a local-time constructor with
+// .toISOString() (always UTC) shifts the result by a day in any timezone ahead of UTC
+// (e.g. Germany in summer, UTC+2): local midnight serializes back as the previous UTC day.
+function addDays(dateStr, days) {
+  const d = new Date(dateStr + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+function shiftYears(dateStr, years) {
+  const d = new Date(dateStr + 'T00:00:00Z');
+  d.setUTCFullYear(d.getUTCFullYear() + years);
+  return d.toISOString().slice(0, 10);
+}
+function daysBetweenInclusive(from, to) {
+  return Math.round((new Date(to + 'T00:00:00Z') - new Date(from + 'T00:00:00Z')) / 86400000) + 1;
+}
+
+// The default comparison per Zeitraum-Modus (matches what each mode used to hard-code) —
+// applied whenever the mode changes, but the user can still override via "Vergleichszeitraum".
+function defaultCompareModeFor(mode) {
+  if (mode === 'monat') return 'previous_month';
+  if (mode === 'jahr') return 'previous_year';
+  if (mode === 'zeitraum') return 'previous_period';
+  return 'none'; // gesamt has no bounded range to derive a previous period from
+}
+
+// Turns the chosen Vergleichszeitraum option into concrete compareFrom/compareTo dates.
+// "Vorheriger Zeitraum gleicher Länge" and "Vorjahreszeitraum" work for any from/to; "Vormonat"
+// is defined as the calendar month right before `from`'s month, regardless of period length.
+function computeCompareRange(from, to, mode) {
+  if (mode === 'none' || !from || !to) return { compareFrom: null, compareTo: null, compareLabel: null };
+  if (mode === 'previous_period') {
+    const len = daysBetweenInclusive(from, to);
+    const compareTo = addDays(from, -1);
+    const compareFrom = addDays(compareTo, -(len - 1));
+    return { compareFrom, compareTo, compareLabel: 'vorherigem Zeitraum' };
+  }
+  if (mode === 'previous_month') {
+    const d = new Date(from + 'T00:00:00');
+    let py = d.getFullYear(), pm = d.getMonth(); // getMonth() is 0-indexed = "previous month" as a 1-indexed value once normalized below
+    if (pm < 1) { pm = 12; py -= 1; }
+    const cmp = monthBounds(py, pm);
+    return { compareFrom: cmp.from, compareTo: cmp.to, compareLabel: 'Vormonat' };
+  }
+  if (mode === 'previous_year') {
+    return { compareFrom: shiftYears(from, -1), compareTo: shiftYears(to, -1), compareLabel: 'Vorjahreszeitraum' };
+  }
+  return { compareFrom: null, compareTo: null, compareLabel: null };
+}
+
+// Derives the actual from/to for the selected Zeitraum, plus the comparison period per the
+// chosen Vergleichszeitraum ("Gesamt" has no bounded range, so comparison is always off there —
+// matching the KPI cards' rule that a percentage change is never shown without a real value).
+function computeFilterRange() {
+  let from = null, to = null;
+  if (filterState.mode === 'monat') {
+    ({ from, to } = monthBounds(filterState.year, filterState.month));
+  } else if (filterState.mode === 'jahr') {
+    ({ from, to } = yearBounds(filterState.year));
+  } else if (filterState.mode === 'zeitraum') {
+    from = filterState.rangeFrom || null;
+    to = filterState.rangeTo || null;
+  }
+  const compareMode = filterState.mode === 'gesamt' ? 'none' : filterState.compareMode;
+  const { compareFrom, compareTo, compareLabel } = computeCompareRange(from, to, compareMode);
+  return { from, to, compareFrom, compareTo, compareLabel };
+}
+
+function buildParams(range, extra) {
+  const p = new URLSearchParams();
+  if (range.from) p.set('from', range.from);
+  if (range.to) p.set('to', range.to);
+  if (filterState.storeIds.length) p.set('store_id', filterState.storeIds.join(','));
+  if (filterState.storeCategories.length) p.set('store_category', filterState.storeCategories.join(','));
+  if (extra) Object.entries(extra).forEach(([k, v]) => { if (v) p.set(k, v); });
+  return p;
+}
+
+function renderTotalCompare(el, current, previous, label) {
+  if (!label || previous == null) { el.textContent = ''; el.className = 'compare'; return; }
+  if (previous === 0) { el.textContent = ''; el.className = 'compare'; return; }
+  const diffEur = current - previous;
+  const diffPct = (diffEur / previous) * 100;
+  if (Math.abs(diffEur) < 0.005) { el.textContent = `Genauso viel wie im ${label}`; el.className = 'compare'; return; }
+  const sign = diffEur > 0 ? '+' : '';
+  el.textContent = `${sign}${fmtMoney(diffEur)} · ${sign}${diffPct.toLocaleString('de-DE', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} % gegenüber ${label}`;
+  el.className = 'compare ' + (diffEur > 0 ? 'up' : 'down');
+}
+
+function renderCountCompare(el, current, previous, label) {
+  if (!label || previous == null) { el.textContent = ''; el.className = 'compare'; return; }
+  const diff = current - previous;
+  if (diff === 0) { el.textContent = `Genauso viele wie im ${label}`; el.className = 'compare'; return; }
+  const sign = diff > 0 ? '+' : '';
+  el.textContent = `${sign}${diff} gegenüber ${label}`;
+  el.className = 'compare ' + (diff > 0 ? 'up' : 'down');
+}
+
+// Generic checkbox-list multi-select: a button showing a summary of the current selection,
+// which opens a small panel of checkboxes on tap. Native <select multiple> is a poor touch
+// target on iOS (a full-screen wheel picker with no easy "select several" gesture), so this
+// custom widget is used for both Markt and Marktkategorie instead.
+function buildMultiSelect({ toggleId, panelId, listId, searchId, allId, noneId, doneId, options, labelFn, valueFn, getSelected, setSelected, allLabel }) {
+  const toggle = document.getElementById(toggleId);
+  const panel = document.getElementById(panelId);
+  const list = document.getElementById(listId);
+  const search = searchId ? document.getElementById(searchId) : null;
+
+  function updateToggleLabel() {
+    const selected = getSelected();
+    if (!selected.length) { toggle.textContent = allLabel; return; }
+    if (selected.length === 1) {
+      const opt = options.find((o) => String(valueFn(o)) === selected[0]);
+      toggle.textContent = opt ? labelFn(opt) : allLabel;
+      return;
+    }
+    toggle.textContent = `${selected.length} ausgewählt`;
+  }
+
+  function renderList(filterText) {
+    const ft = (filterText || '').toLowerCase();
+    const selected = getSelected();
+    list.innerHTML = options
+      .filter((o) => !ft || labelFn(o).toLowerCase().includes(ft))
+      .map((o) => {
+        const v = String(valueFn(o));
+        return `<label class="multiselect-item"><input type="checkbox" value="${v}" ${selected.includes(v) ? 'checked' : ''}> ${labelFn(o)}</label>`;
+      })
+      .join('');
+    list.querySelectorAll('input[type=checkbox]').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        const sel = getSelected();
+        setSelected(cb.checked ? [...new Set([...sel, cb.value])] : sel.filter((v) => v !== cb.value));
+        updateToggleLabel();
+        loadAnalytics();
+      });
+    });
+  }
+
+  toggle.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const willOpen = !panel.classList.contains('open');
+    document.querySelectorAll('.multiselect-panel.open').forEach((p) => p.classList.remove('open'));
+    if (willOpen) { panel.classList.add('open'); renderList(search ? search.value : ''); }
+  });
+  if (search) search.addEventListener('input', () => renderList(search.value));
+  document.getElementById(allId).addEventListener('click', () => {
+    setSelected(options.map((o) => String(valueFn(o))));
+    updateToggleLabel();
+    renderList(search ? search.value : '');
+    loadAnalytics();
+  });
+  document.getElementById(noneId).addEventListener('click', () => {
+    setSelected([]);
+    updateToggleLabel();
+    renderList(search ? search.value : '');
+    loadAnalytics();
+  });
+  document.getElementById(doneId).addEventListener('click', () => panel.classList.remove('open'));
+
+  updateToggleLabel();
+  return { updateToggleLabel, renderList };
+}
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.multiselect')) document.querySelectorAll('.multiselect-panel.open').forEach((p) => p.classList.remove('open'));
+});
+
+const categoryMultiSelect = buildMultiSelect({
+  toggleId: 'filterCategoryToggle', panelId: 'filterCategoryPanel', listId: 'filterCategoryList',
+  allId: 'filterCategoryAll', noneId: 'filterCategoryNone', doneId: 'filterCategoryDone',
+  options: STORE_CATEGORY_LIST, labelFn: (c) => c, valueFn: (c) => c,
+  getSelected: () => filterState.storeCategories,
+  setSelected: (v) => { filterState.storeCategories = v; },
+  allLabel: 'Alle Kategorien',
+});
+categoryMultiSelect.renderList('');
+
+let storeMultiSelect = null;
+let storesLoaded = false;
+
+// Mutates allStoresCache in place (rather than reassigning it) so the array object reference
+// captured by storeMultiSelect's closure below stays valid — letting a post-merge refresh
+// update the list's contents without rebuilding the widget (which would stack duplicate
+// event listeners on the same toggle/search/buttons every time it's rebuilt).
+async function fetchAndSetStores() {
+  const { stores } = await apiGet('/api/stores');
+  const sorted = stores.slice().sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  allStoresCache.splice(0, allStoresCache.length, ...sorted);
+}
+
+async function populateStoreFilterOptions() {
+  if (storesLoaded) return;
+  storesLoaded = true; // set before the await, same reasoning as the old single-select guard
+  try {
+    await fetchAndSetStores();
+    storeMultiSelect = buildMultiSelect({
+      toggleId: 'filterStoreToggle', panelId: 'filterStorePanel', listId: 'filterStoreList', searchId: 'filterStoreSearch',
+      allId: 'filterStoreAll', noneId: 'filterStoreNone', doneId: 'filterStoreDone',
+      options: allStoresCache, labelFn: (s) => s.name, valueFn: (s) => s.id,
+      getSelected: () => filterState.storeIds,
+      setSelected: (v) => { filterState.storeIds = v; },
+      allLabel: 'Alle Märkte',
+    });
+    populateMergeSelects();
+  } catch (e) {
+    storesLoaded = false; // allow a retry on the next call
+    console.error('[load stores for filter]', e);
+  }
+}
+
+async function refreshStoresAfterMerge() {
+  await fetchAndSetStores();
+  storeMultiSelect?.renderList(document.getElementById('filterStoreSearch').value);
+  storeMultiSelect?.updateToggleLabel();
+  populateMergeSelects();
+}
+
+function populateMergeSelects() {
+  const fromSel = document.getElementById('mergeFrom');
+  const intoSel = document.getElementById('mergeInto');
+  const optionsHtml = allStoresCache.map((s) => `<option value="${s.id}">${s.name}${s.address ? ' — ' + s.address : ''}</option>`).join('');
+  fromSel.innerHTML = optionsHtml;
+  intoSel.innerHTML = optionsHtml;
+}
+
+function populateYearFilterOptions() {
+  const sel = document.getElementById('filterJahr');
+  if (sel.dataset.loaded) return;
+  const currentYear = now0.getFullYear();
+  for (let y = currentYear; y >= currentYear - 7; y--) {
+    sel.insertAdjacentHTML('beforeend', `<option value="${y}" ${y === filterState.year ? 'selected' : ''}>${y}</option>`);
+  }
+  sel.dataset.loaded = '1';
+}
+
+function updateFilterModeVisibility() {
+  document.getElementById('filterMonatWrap').style.display = filterState.mode === 'monat' ? '' : 'none';
+  document.getElementById('filterJahrWrap').style.display = filterState.mode === 'jahr' ? '' : 'none';
+  document.getElementById('filterZeitraumWrap').style.display = filterState.mode === 'zeitraum' ? 'flex' : 'none';
+  // "Gesamt" has no bounded range, so there's no previous period to compare against.
+  document.getElementById('filterCompareWrap').style.display = filterState.mode === 'gesamt' ? 'none' : 'flex';
+}
+
+document.getElementById('filterMode').addEventListener('change', (e) => {
+  filterState.mode = e.target.value;
+  filterState.compareMode = defaultCompareModeFor(filterState.mode);
+  document.getElementById('filterCompareMode').value = filterState.compareMode;
+  updateFilterModeVisibility();
+  if (filterState.mode === 'jahr') populateYearFilterOptions();
+  loadAnalytics();
+});
+document.getElementById('filterMonat').addEventListener('change', (e) => {
+  if (!e.target.value) return;
+  const [y, m] = e.target.value.split('-').map(Number);
+  filterState.year = y;
+  filterState.month = m;
+  loadAnalytics();
+});
+document.getElementById('filterJahr').addEventListener('change', (e) => {
+  filterState.year = parseInt(e.target.value, 10);
+  loadAnalytics();
+});
+document.getElementById('filterVon').addEventListener('change', (e) => { filterState.rangeFrom = e.target.value; loadAnalytics(); });
+document.getElementById('filterBis').addEventListener('change', (e) => { filterState.rangeTo = e.target.value; loadAnalytics(); });
+document.getElementById('filterCompareMode').addEventListener('change', (e) => { filterState.compareMode = e.target.value; loadAnalytics(); });
+document.getElementById('btnResetFilter').addEventListener('click', () => {
+  filterState.mode = 'monat';
+  filterState.year = now0.getFullYear();
+  filterState.month = now0.getMonth() + 1;
+  filterState.rangeFrom = '';
+  filterState.rangeTo = '';
+  filterState.compareMode = defaultCompareModeFor('monat');
+  filterState.storeIds = [];
+  filterState.storeCategories = [];
+  document.getElementById('filterMode').value = 'monat';
+  document.getElementById('filterMonat').value = `${filterState.year}-${pad2(filterState.month)}`;
+  document.getElementById('filterJahr').value = String(filterState.year);
+  document.getElementById('filterVon').value = '';
+  document.getElementById('filterBis').value = '';
+  document.getElementById('filterCompareMode').value = filterState.compareMode;
+  storeMultiSelect?.updateToggleLabel();
+  categoryMultiSelect.updateToggleLabel();
+  updateFilterModeVisibility();
+  loadAnalytics();
+});
+
+document.getElementById('btnMergeStores').addEventListener('click', async () => {
+  const fromSel = document.getElementById('mergeFrom');
+  const intoSel = document.getElementById('mergeInto');
+  const fromId = fromSel.value;
+  const intoId = intoSel.value;
+  if (!fromId || !intoId || fromId === intoId) {
+    showToast('Bitte zwei unterschiedliche Märkte wählen.', 'danger');
+    return;
+  }
+  const fromName = fromSel.options[fromSel.selectedIndex].textContent;
+  const intoName = intoSel.options[intoSel.selectedIndex].textContent;
+  if (!confirm(`„${fromName}“ wirklich in „${intoName}“ zusammenführen? Alle Bons werden dem zweiten Markt zugeordnet. Das kann nicht per Klick rückgängig gemacht werden.`)) return;
+  try {
+    await apiSend('POST', '/api/stores/merge', { from_id: fromId, into_id: intoId });
+    filterState.storeIds = filterState.storeIds.filter((id) => id !== fromId);
+    await refreshStoresAfterMerge();
+    showToast('Märkte zusammengeführt.', 'success');
+    loadAnalytics();
+  } catch (e) {
+    showToast(friendlyError('save', e), 'danger');
+  }
+});
+
+async function loadAnalytics() {
+  await populateStoreFilterOptions();
+  document.getElementById('filterMonat').value = `${filterState.year}-${pad2(filterState.month)}`;
+  document.getElementById('filterCompareMode').value = filterState.compareMode;
+
+  const range = computeFilterRange();
+
+  try {
+    const params = buildParams(range, { compare_from: range.compareFrom, compare_to: range.compareTo });
+    const { current, previous } = await apiGet('/api/analytics/summary?' + params.toString());
+    document.getElementById('kpiTotal').textContent = fmtMoney(current.total_amount || 0);
+    renderTotalCompare(document.getElementById('kpiTotalCompare'), current.total_amount || 0, previous?.total_amount ?? null, range.compareLabel);
+    document.getElementById('kpiCount').textContent = current.receipt_count;
+    renderCountCompare(document.getElementById('kpiCountCompare'), current.receipt_count, previous?.receipt_count ?? null, range.compareLabel);
+    document.getElementById('kpiAvg').textContent = current.avg_receipt != null ? fmtMoney(current.avg_receipt) : '–';
+    document.getElementById('kpiMedian').textContent = current.median_receipt != null ? `Median ${fmtMoney(current.median_receipt)}` : '';
+    document.getElementById('kpiMedian').className = 'compare';
+    document.getElementById('kpiItemsPerReceipt').textContent = current.avg_items_per_receipt != null ? current.avg_items_per_receipt.toLocaleString('de-DE', { maximumFractionDigits: 1, minimumFractionDigits: 1 }) : '–';
+  } catch (e) {
+    console.error('[load summary]', e);
+    ['kpiTotal', 'kpiCount', 'kpiAvg', 'kpiItemsPerReceipt'].forEach((id) => (document.getElementById(id).textContent = '–'));
+  }
+
+  // The monthly trend chart doesn't add anything when a single month is already selected.
+  document.getElementById('monthlyChartCard').style.display = filterState.mode === 'monat' ? 'none' : '';
+  if (filterState.mode !== 'monat') loadMonthlyChart(range);
+
+  // "Ausgaben pro Markt" is redundant (a single row) once exactly one store is selected.
+  const oneStoreSelected = filterState.storeIds.length === 1;
+  document.getElementById('storesCard').style.display = oneStoreSelected ? 'none' : '';
+  if (!oneStoreSelected) loadStoresAnalytics(range);
+
+  loadStoreCategoriesAnalytics(range);
+  loadItemCategoriesAnalytics(range);
+  loadRecentReceiptsAnalytics(range);
+}
+
+async function loadMonthlyChart(range) {
+  const el = document.getElementById('monthlyChart');
+  el.innerHTML = '<div class="status"><span class="spinner"></span>Lade Auswertung …</div>';
+  try {
+    const params = buildParams(range);
+    const { months } = await apiGet('/api/analytics/monthly?' + params.toString());
+    if (!months.length) {
+      el.innerHTML = '<p class="muted" style="margin-top:14px;">Keine Ausgaben im gewählten Zeitraum.</p>';
+      return;
+    }
+    const monthNames = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+    // "Jahr" is padded to all 12 months (familiar, bounded); "Zeitraum"/"Gesamt" can span many
+    // years, so only months with actual data are shown — padding a full multi-year axis with
+    // mostly-empty bars would make the chart unreadable rather than more informative.
+    let entries;
+    if (filterState.mode === 'jahr') {
+      const byMonth = Object.fromEntries(months.map((m) => [m.month, m.total_amount]));
+      entries = Array.from({ length: 12 }, (_, i) => {
+        const key = `${filterState.year}-${pad2(i + 1)}`;
+        return { key, label: monthNames[i], val: byMonth[key] || 0 };
+      });
+    } else {
+      entries = months.map((m) => {
+        const [y, mo] = m.month.split('-');
+        return { key: m.month, label: `${monthNames[parseInt(mo, 10) - 1]} ${y}`, val: m.total_amount };
+      });
+    }
+    const maxVal = Math.max(...entries.map((e) => e.val), 1);
+    const bars = entries.map((e) => `<div class="bar${e.val === 0 ? ' empty' : ''}" style="height:${Math.max((e.val / maxVal) * 100, e.val > 0 ? 4 : 2)}%" title="${e.label}: ${fmtMoney(e.val)}"></div>`);
+    const labels = entries.map((e) => `<span>${e.label}</span>`);
+    const summary = entries.map((e) => `${e.label}: ${fmtMoney(e.val)}`).join(', ');
+    el.innerHTML = `
+      <div class="bar-chart-bars" role="img" aria-label="Ausgabenverlauf: ${summary}">${bars.join('')}</div>
+      <div class="bar-chart-labels" aria-hidden="true">${labels.join('')}</div>
+    `;
+  } catch (e) {
+    el.innerHTML = notice('warning', friendlyError('load', e));
+  }
+}
+
+async function loadStoresAnalytics(range) {
+  const el = document.getElementById('storesResult');
+  el.innerHTML = '<div class="status"><span class="spinner"></span>Lade Märkte …</div>';
+  try {
+    const params = buildParams(range);
+    const { stores } = await apiGet('/api/analytics/stores?' + params.toString());
+    if (!stores.length) {
+      el.innerHTML = '<p class="muted">Keine Daten im gewählten Zeitraum.</p>';
+      return;
+    }
+    el.innerHTML = `<table><thead><tr><th>Markt</th><th class="num">Bons</th><th class="num">Summe</th></tr></thead><tbody>
+      ${stores.map((s) => `<tr><td>${s.store_name}</td><td class="num">${s.receipt_count}</td><td class="num">${fmtMoney(s.total_amount)}</td></tr>`).join('')}
+    </tbody></table>`;
+  } catch (e) {
+    el.innerHTML = notice('warning', friendlyError('load', e));
+  }
+}
+
+async function loadStoreCategoriesAnalytics(range) {
+  const el = document.getElementById('storeCategoriesResult');
+  el.innerHTML = '<div class="status"><span class="spinner"></span>Lade Kategorien …</div>';
+  try {
+    const params = buildParams(range);
+    const { categories } = await apiGet('/api/analytics/store-categories?' + params.toString());
+    if (!categories.length) {
+      el.innerHTML = '<p class="muted">Keine Daten im gewählten Zeitraum.</p>';
+      return;
+    }
+    el.innerHTML = `<table><thead><tr><th>Kategorie</th><th class="num">Bons</th><th class="num">Summe</th></tr></thead><tbody>
+      ${categories.map((c) => `<tr><td>${c.category}</td><td class="num">${c.receipt_count}</td><td class="num">${fmtMoney(c.total_amount)}</td></tr>`).join('')}
+    </tbody></table>`;
+  } catch (e) {
+    el.innerHTML = notice('warning', friendlyError('load', e));
+  }
+}
+
+async function loadItemCategoriesAnalytics(range) {
+  const el = document.getElementById('itemCategoriesResult');
+  el.innerHTML = '<div class="status"><span class="spinner"></span>Lade Kategorien …</div>';
+  try {
+    const params = buildParams(range);
+    const { categories } = await apiGet('/api/analytics/item-categories?' + params.toString());
+    if (!categories.length) {
+      el.innerHTML = '<p class="muted">Keine Lebensmittel-Kategorien im gewählten Zeitraum.</p>';
+      return;
+    }
+    el.innerHTML = `<table><thead><tr><th>Kategorie</th><th class="num">Artikel</th><th class="num">Summe</th></tr></thead><tbody>
+      ${categories.map((c) => `<tr><td>${c.category}</td><td class="num">${c.item_count}</td><td class="num">${fmtMoney(c.total_amount)}</td></tr>`).join('')}
+    </tbody></table>`;
+  } catch (e) {
+    el.innerHTML = notice('warning', friendlyError('load', e));
+  }
+}
+
+async function loadRecentReceiptsAnalytics(range) {
+  const el = document.getElementById('recentReceiptsResult');
+  el.innerHTML = '<div class="status"><span class="spinner"></span>Lade Bons …</div>';
+  try {
+    const params = buildParams(range, { limit: '200' });
+    const { receipts } = await apiGet('/api/receipts?' + params.toString());
+    // store_category isn't a supported /api/receipts filter (that endpoint filters by store,
+    // not category) — applied client-side here since the result set is small.
+    const filtered = filterState.storeCategories.length
+      ? receipts.filter((r) => filterState.storeCategories.includes(r.store_category))
+      : receipts;
+    if (!filtered.length) {
+      el.innerHTML = '<p class="muted">Keine Bons im gewählten Zeitraum.</p>';
+      return;
+    }
+    const rows = filtered.slice(0, 15).map((r) => {
+      const badges = [];
+      if (!r.has_date) badges.push('<span class="badge badge-warning">Datum fehlt</span>');
+      if (r.amount_mismatch != null) badges.push(`<span class="badge badge-warning">Abweichung ${fmtMoney(Math.abs(r.amount_mismatch))}</span>`);
+      if (!badges.length) badges.push('<span class="badge badge-ok">vollständig</span>');
+      return `<tr data-id="${r.id}">
+        <td>${r.purchase_date || 'kein Datum'}<br><span class="muted" style="font-size:12px;">${r.store_name}</span></td>
+        <td class="num">${fmtMoney(r.total_amount, r.currency)}</td>
+        <td>${badges.join(' ')}</td>
+      </tr>`;
+    });
+    el.innerHTML = `<table><thead><tr><th>Bon</th><th class="num">Betrag</th><th>Status</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+    el.querySelectorAll('tr[data-id]').forEach((row) => {
+      row.style.cursor = 'pointer';
+      row.addEventListener('click', () => {
+        document.querySelector('[data-tab="tab-receipts"]').click();
+        loadReceiptDetail(row.dataset.id);
+      });
+    });
+  } catch (e) {
+    el.innerHTML = notice('warning', friendlyError('load', e));
+  }
+}
+
+document.getElementById('btnSearchProduct').addEventListener('click', async () => {
+  const el = document.getElementById('productResult');
+  const name = document.getElementById('productSearch').value.trim();
+  if (!name) return;
+  el.innerHTML = '<div class="status"><span class="spinner"></span>Suche …</div>';
+  try {
+    const { entries } = await apiGet('/api/analytics/products?name=' + encodeURIComponent(name));
+    if (!entries.length) {
+      el.innerHTML = '<p class="muted">Keine Treffer für „' + name + '".</p>';
+      return;
+    }
+    el.innerHTML = `<table><thead><tr><th>Artikel</th><th>Markt</th><th>Datum</th><th class="num">Preis</th></tr></thead><tbody>
+      ${entries.map((e) => {
+        const primary = e.canonical_name || e.name;
+        const secondaryBits = [];
+        if (e.canonical_name && e.canonical_name !== e.name) secondaryBits.push(e.name);
+        if (e.brand) secondaryBits.push(e.brand);
+        const secondary = secondaryBits.length ? `<br><span class="muted" style="font-size:12px;">${secondaryBits.join(' · ')}</span>` : '';
+        const grundpreis = e.price_per_base_unit != null ? `<br><span class="muted" style="font-size:12px;">${fmtMoney(e.price_per_base_unit)}/${e.package_unit}</span>` : '';
+        return `<tr><td>${primary}${secondary}</td><td>${e.store_name}</td><td>${e.purchase_date || ''}</td><td class="num">${fmtMoney(e.total_price)}${grundpreis}</td></tr>`;
+      }).join('')}
+    </tbody></table>`;
+  } catch (e) {
+    el.innerHTML = notice('warning', friendlyError('load', e));
+  }
+});
+
+// ---------- Märkte (Ketten-/Filialvergleich) ----------
+let chainsData = [];
+let chainsSort = { key: 'total_amount', dir: 'desc' };
+let marketsData = [];
+let marketsSort = { key: 'total_amount', dir: 'desc' };
+
+function sortRows(rows, key, dir) {
+  return [...rows].sort((a, b) => {
+    let av = a[key], bv = b[key];
+    const numeric = typeof av === 'number' || typeof bv === 'number';
+    if (av == null) av = numeric ? -Infinity : '';
+    if (bv == null) bv = numeric ? -Infinity : '';
+    if (typeof av === 'string' || typeof bv === 'string') { av = String(av).toLowerCase(); bv = String(bv).toLowerCase(); }
+    if (av < bv) return dir === 'asc' ? -1 : 1;
+    if (av > bv) return dir === 'asc' ? 1 : -1;
+    return 0;
+  });
+}
+function sortArrow(state, key) {
+  if (state.key !== key) return '';
+  return state.dir === 'asc' ? ' ▲' : ' ▼';
+}
+function renderSortableTable(el, cols, rows, state, onResort) {
+  if (!rows.length) { el.innerHTML = '<p class="muted">Noch keine Daten vorhanden.</p>'; return; }
+  const sorted = sortRows(rows, state.key, state.dir);
+  el.innerHTML = `<div class="table-scroll"><table>
+    <thead><tr>${cols.map((c) => `<th class="sortable${c.num ? ' num' : ''}" data-key="${c.key}">${c.label}${sortArrow(state, c.key)}</th>`).join('')}</tr></thead>
+    <tbody>${sorted.map((r) => `<tr>${cols.map((c) => {
+      let v = r[c.key];
+      if (c.money) v = fmtMoney(v);
+      else if (c.dec) v = v != null ? v.toLocaleString('de-DE', { maximumFractionDigits: 1 }) : '–';
+      else v = v ?? '–';
+      return `<td class="${c.num ? 'num' : ''}">${v}</td>`;
+    }).join('')}</tr>`).join('')}</tbody>
+  </table></div>`;
+  el.querySelectorAll('th.sortable').forEach((th) => th.addEventListener('click', () => {
+    const key = th.dataset.key;
+    const dir = state.key === key && state.dir === 'desc' ? 'asc' : 'desc';
+    onResort({ key, dir });
+  }));
+}
+
+async function loadMarkets() {
+  const chainsEl = document.getElementById('chainsResult');
+  const marketsEl = document.getElementById('marketsResult');
+  chainsEl.innerHTML = '<div class="status"><span class="spinner"></span>Lade Ketten …</div>';
+  marketsEl.innerHTML = '<div class="status"><span class="spinner"></span>Lade Märkte …</div>';
+  try {
+    const [chainsData_, marketsData_] = await Promise.all([
+      apiGet('/api/analytics/chains'),
+      apiGet('/api/analytics/stores'),
+    ]);
+    chainsData = chainsData_.chains;
+    marketsData = marketsData_.stores;
+    document.getElementById('marketsChainCount').textContent = chainsData.filter((c) => c.chain_name !== 'Ohne Kette').length;
+    document.getElementById('marketsStoreCount').textContent = marketsData.length;
+    renderChainsTable();
+    renderMarketsTable();
+  } catch (e) {
+    chainsEl.innerHTML = notice('warning', friendlyError('load', e));
+    marketsEl.innerHTML = notice('warning', friendlyError('load', e));
+  }
+}
+
+const CHAIN_COLUMNS = [
+  { key: 'chain_name', label: 'Kette' },
+  { key: 'store_count', label: 'Filialen', num: true },
+  { key: 'receipt_count', label: 'Bons', num: true },
+  { key: 'total_amount', label: 'Ausgaben', num: true, money: true },
+  { key: 'avg_receipt', label: 'Ø Bon', num: true, money: true },
+];
+function renderChainsTable() {
+  renderSortableTable(document.getElementById('chainsResult'), CHAIN_COLUMNS, chainsData, chainsSort, (s) => { chainsSort = s; renderChainsTable(); });
+}
+
+const MARKET_COLUMNS = [
+  { key: 'store_name', label: 'Markt' },
+  { key: 'chain_name', label: 'Kette' },
+  { key: 'category', label: 'Kategorie' },
+  { key: 'receipt_count', label: 'Bons', num: true },
+  { key: 'total_amount', label: 'Ausgaben', num: true, money: true },
+  { key: 'avg_receipt', label: 'Ø Bon', num: true, money: true },
+  { key: 'median_receipt', label: 'Median', num: true, money: true },
+  { key: 'avg_items_per_receipt', label: 'Pos./Bon', num: true, dec: true },
+  { key: 'distinct_products', label: 'Produkte', num: true },
+  { key: 'last_purchase', label: 'Letzter Einkauf' },
+];
+function renderMarketsTable() {
+  renderSortableTable(document.getElementById('marketsResult'), MARKET_COLUMNS, marketsData, marketsSort, (s) => { marketsSort = s; renderMarketsTable(); });
+}
+
+// ---------- Produkte (Produktverwaltung) ----------
+let productsSearchDebounce = null;
+document.getElementById('productsSearch').addEventListener('input', () => {
+  clearTimeout(productsSearchDebounce);
+  productsSearchDebounce = setTimeout(loadProducts, 300);
+});
+
+async function loadProducts() {
+  const el = document.getElementById('productsResult');
+  el.innerHTML = '<div class="status"><span class="spinner"></span>Lade Produkte …</div>';
+  document.getElementById('productEditWrap').style.display = 'none';
+  try {
+    const search = document.getElementById('productsSearch').value.trim();
+    const params = new URLSearchParams();
+    if (search) params.set('search', search);
+    params.set('limit', '100');
+    const { products } = await apiGet('/api/products?' + params.toString());
+    document.getElementById('productsCount').textContent = products.length;
+    document.getElementById('productsUncategorized').textContent = products.filter((p) => !p.category).length;
+    if (!products.length) {
+      el.innerHTML = '<p class="muted">Keine Produkte gefunden.</p>';
+      return;
+    }
+    el.innerHTML = `<div class="table-scroll"><table>
+      <thead><tr><th>Produkt</th><th class="num">Käufe</th><th class="num">Ausgaben</th></tr></thead>
+      <tbody>${products
+        .map(
+          (p) => `<tr class="row-clickable" data-id="${p.id}">
+          <td>${p.canonical_name}${p.brand ? `<br><span class="muted" style="font-size:12px;">${p.brand}</span>` : ''}${!p.category ? ' <span class="badge badge-warning">ohne Kategorie</span>' : ''}</td>
+          <td class="num">${p.purchase_count}</td>
+          <td class="num">${fmtMoney(p.total_amount)}</td>
+        </tr>`
+        )
+        .join('')}
+      </tbody>
+    </table></div>`;
+    el.querySelectorAll('tr[data-id]').forEach((row) => {
+      row.addEventListener('click', () => {
+        const product = products.find((p) => String(p.id) === row.dataset.id);
+        renderProductEditForm(product);
+      });
+    });
+  } catch (e) {
+    el.innerHTML = notice('warning', friendlyError('load', e));
+  }
+}
+
+function renderProductEditForm(product) {
+  const wrap = document.getElementById('productEditWrap');
+  wrap.style.display = 'block';
+  wrap.innerHTML = `
+    <form class="card" id="productEditForm">
+      <h3>Produkt bearbeiten</h3>
+      <p class="card-hint">Ursprünglicher Text: ${product.normalized_name}</p>
+      <label class="field-label">Anzeigename</label>
+      <input name="canonical_name" required value="${(product.canonical_name ?? '').replace(/"/g, '&quot;')}">
+      <label class="field-label">Marke (optional)</label>
+      <input name="brand" value="${(product.brand ?? '').replace(/"/g, '&quot;')}">
+      <label class="field-label">Kategorie</label>
+      <select name="category">${itemCategoryOptionsHtml(product.category || '')}</select>
+      <div class="flex">
+        <div>
+          <label class="field-label">Packungsgröße (optional)</label>
+          <input name="package_size" type="number" step="0.001" value="${product.package_size ?? ''}">
+        </div>
+        <div>
+          <label class="field-label">Einheit</label>
+          <select name="package_unit">
+            <option value="">–</option>
+            <option ${product.package_unit === 'g' ? 'selected' : ''}>g</option>
+            <option ${product.package_unit === 'kg' ? 'selected' : ''}>kg</option>
+            <option ${product.package_unit === 'ml' ? 'selected' : ''}>ml</option>
+            <option ${product.package_unit === 'l' ? 'selected' : ''}>l</option>
+          </select>
+        </div>
+      </div>
+      <div class="flex" style="margin-top:20px;">
+        <button type="button" class="secondary" id="btnCancelProductEdit">Abbrechen</button>
+        <button type="submit" class="primary">Speichern</button>
+      </div>
+    </form>
+  `;
+  document.getElementById('btnCancelProductEdit').addEventListener('click', () => {
+    wrap.style.display = 'none';
+    wrap.innerHTML = '';
+  });
+  document.getElementById('productEditForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const form = ev.target;
+    const submitBtn = form.querySelector('button[type="submit"]');
+    submitBtn.disabled = true;
+    try {
+      await apiSend('PUT', '/api/products/' + product.id, {
+        canonical_name: form.canonical_name.value,
+        brand: form.brand.value,
+        category: form.category.value || null,
+        package_size: form.package_size.value || null,
+        package_unit: form.package_unit.value || null,
+      });
+      wrap.style.display = 'none';
+      wrap.innerHTML = '';
+      showToast('Produkt aktualisiert.', 'success');
+      loadProducts();
+    } catch (e) {
+      showToast(friendlyError('save', e), 'danger');
+      submitBtn.disabled = false;
+    }
+  });
+  wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ---------- PWA service worker (app-shell caching) ----------
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>

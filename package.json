@@ -1,0 +1,15 @@
+{
+  "name": "kassenbon-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy:worker": "wrangler deploy",
+    "deploy:pages": "wrangler pages deploy frontend",
+    "db:migrate:local": "wrangler d1 migrations apply kassenbon-tracker-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply kassenbon-tracker-db --remote"
+  },
+  "devDependencies": {
+    "wrangler": "^3.0.0"
+  }
+}

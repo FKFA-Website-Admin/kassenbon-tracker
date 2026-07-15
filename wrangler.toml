@@ -1,0 +1,15 @@
+name = "kassenbon-tracker"
+main = "worker/src/index.js"
+compatibility_date = "2026-07-13"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kassenbon-tracker-db"
+database_id = "5d15a266-cf87-4a4f-b5f7-9453c5aac4fd"
+
+[[r2_buckets]]
+binding = "RECEIPTS"
+bucket_name = "kassenbon-tracker-photos"
+
+[ai]
+binding = "AI"
