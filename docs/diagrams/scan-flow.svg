@@ -1,0 +1,57 @@
+<svg viewBox="0 0 980 260" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#65686D"/>
+    </marker>
+  </defs>
+  <rect width="980" height="260" fill="#FAFAF8"/>
+
+  <!-- steps -->
+  <g>
+    <rect x="20" y="60" width="150" height="110" rx="12" fill="#FFFFFF" stroke="#E4E6E3" stroke-width="1.5"/>
+    <text x="95" y="90" text-anchor="middle" font-size="13" font-weight="700" fill="#1C1D1F">1. Foto</text>
+    <text x="95" y="112" text-anchor="middle" font-size="10.5" fill="#65686D">Kamera oder</text>
+    <text x="95" y="126" text-anchor="middle" font-size="10.5" fill="#65686D">Galerie</text>
+    <text x="95" y="148" text-anchor="middle" font-size="10.5" fill="#65686D">clientseitig verkleinert</text>
+  </g>
+
+  <g>
+    <rect x="205" y="60" width="150" height="110" rx="12" fill="#0B4E5E"/>
+    <text x="280" y="88" text-anchor="middle" font-size="13" font-weight="700" fill="#FAFAF8">2. Auslesen</text>
+    <text x="280" y="110" text-anchor="middle" font-size="10.5" fill="#E4E6E3">Workers AI Vision</text>
+    <text x="280" y="126" text-anchor="middle" font-size="10.5" fill="#E4E6E3">Mistral Small 3.1</text>
+    <text x="280" y="148" text-anchor="middle" font-size="10.5" fill="#E4E6E3">Markt, Datum, Artikel</text>
+  </g>
+
+  <g>
+    <rect x="390" y="60" width="160" height="110" rx="12" fill="#0B4E5E"/>
+    <text x="470" y="88" text-anchor="middle" font-size="13" font-weight="700" fill="#FAFAF8">3. Einordnen</text>
+    <text x="470" y="110" text-anchor="middle" font-size="10.5" fill="#E4E6E3">Text-Klassifizierung</text>
+    <text x="470" y="126" text-anchor="middle" font-size="10.5" fill="#E4E6E3">Kategorie, Kette,</text>
+    <text x="470" y="142" text-anchor="middle" font-size="10.5" fill="#E4E6E3">Produktname, Pfand/Rabatt</text>
+  </g>
+
+  <g>
+    <rect x="590" y="60" width="160" height="110" rx="12" fill="#FFFFFF" stroke="#E4E6E3" stroke-width="1.5"/>
+    <text x="670" y="88" text-anchor="middle" font-size="13" font-weight="700" fill="#1C1D1F">4. Prüfen</text>
+    <text x="670" y="110" text-anchor="middle" font-size="10.5" fill="#65686D">durch dich</text>
+    <text x="670" y="126" text-anchor="middle" font-size="10.5" fill="#65686D">alle Felder editierbar,</text>
+    <text x="670" y="142" text-anchor="middle" font-size="10.5" fill="#65686D">Foto noch sichtbar</text>
+  </g>
+
+  <g>
+    <rect x="800" y="60" width="160" height="110" rx="12" fill="#FFFFFF" stroke="#1C7C4C" stroke-width="2"/>
+    <text x="880" y="88" text-anchor="middle" font-size="13" font-weight="700" fill="#1C1D1F">5. Speichern</text>
+    <text x="880" y="110" text-anchor="middle" font-size="10.5" fill="#1C7C4C" font-weight="600">Daten → D1</text>
+    <text x="880" y="128" text-anchor="middle" font-size="10.5" fill="#C0362C" font-weight="600">Foto wird verworfen,</text>
+    <text x="880" y="144" text-anchor="middle" font-size="10.5" fill="#C0362C" font-weight="600">nie hochgeladen</text>
+  </g>
+
+  <line x1="170" y1="115" x2="200" y2="115" stroke="#65686D" stroke-width="1.5" marker-end="url(#arrow3)"/>
+  <line x1="355" y1="115" x2="385" y2="115" stroke="#65686D" stroke-width="1.5" marker-end="url(#arrow3)"/>
+  <line x1="550" y1="115" x2="585" y2="115" stroke="#65686D" stroke-width="1.5" marker-end="url(#arrow3)"/>
+  <line x1="750" y1="115" x2="795" y2="115" stroke="#65686D" stroke-width="1.5" marker-end="url(#arrow3)"/>
+
+  <text x="490" y="210" text-anchor="middle" font-size="12" fill="#65686D">Bei doppelt erkanntem Bon (gleicher Markt + gleiches Datum) erscheint vor Schritt 5 eine Rückfrage.</text>
+  <text x="490" y="230" text-anchor="middle" font-size="12" fill="#65686D">Das Foto existiert nur zwischen Schritt 1 und 5 — danach ist es weg, auch nicht auf dem Server.</text>
+</svg>
