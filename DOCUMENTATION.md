@@ -614,14 +614,23 @@ Deploy-Befehl:
 # Worker (API) deployen
 npx wrangler deploy
 
-# Frontend deployen
-npx wrangler pages deploy frontend
+# Frontend deployen — --branch=main ist Pflicht, siehe Hinweis unten
+npx wrangler pages deploy frontend --branch=main
 ```
 
 Nach einem Worker-Deploy kann es einige Sekunden dauern, bis alle
 Cloudflare-Standorte den neuen Stand ausliefern (kurzzeitig sind noch alte
 Antworten möglich) — bei einem Testaufruf direkt nach dem Deploy ggf. einmal
 wiederholen.
+
+**Wichtig — `--branch=main` nicht vergessen**: Das Cloudflare-Pages-Projekt hat
+`main` als Produktions-Branch hinterlegt, unser lokales Git-Repo heißt aber
+`master`. `wrangler pages deploy` verwendet ohne `--branch`-Angabe automatisch
+den aktuellen lokalen Git-Branch-Namen — das landet dann als **Vorschau**-Deployment
+(eigene `<hash>.kassenbon-tracker.pages.dev`-Adresse), nicht als Produktion, und
+die eigentliche App-Adresse (`kassenbon-tracker.pages.dev`) bleibt auf dem alten
+Stand hängen, ohne dass eine Fehlermeldung erscheint. Das ist tatsächlich einmal
+passiert und hat mehrere echte Deployments unbemerkt zu bloßen Vorschauen gemacht.
 
 ## Datenbank-Migrationen
 
@@ -640,7 +649,7 @@ echten Daten.
 | Zweck | Befehl |
 |---|---|
 | Worker deployen | `npx wrangler deploy` |
-| Frontend deployen | `npx wrangler pages deploy frontend` |
+| Frontend deployen | `npx wrangler pages deploy frontend --branch=main` |
 | Migration anwenden | `npx wrangler d1 migrations apply kassenbon-tracker-db --remote` |
 | SQL-Abfrage direkt ausführen | `npx wrangler d1 execute kassenbon-tracker-db --remote --command "SELECT …"` |
 | SQL-Datei ausführen | `npx wrangler d1 execute kassenbon-tracker-db --remote --file datei.sql` |
@@ -672,6 +681,10 @@ werden, damit installierte Apps sauber auf den neuen Cache umsteigen.
   (`addDays`, `shiftYears`) laufen bewusst in UTC, nicht in lokaler Zeit — eine
   Mischung beider hatte in der deutschen Sommerzeit zu einer Verschiebung um einen
   Tag geführt.
+- **Frontend-Deploy ohne `--branch=main`**: landet als Vorschau-Deployment statt
+  Produktion, ohne Fehlermeldung — siehe „Deployment-Ablauf" oben. Im Zweifel nach
+  einem Deploy mit `curl` direkt gegen `kassenbon-tracker.pages.dev` prüfen, ob die
+  Änderung tatsächlich angekommen ist.
 
 ## Git-Workflow
 
