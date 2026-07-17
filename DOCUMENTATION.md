@@ -262,6 +262,31 @@ wechseln) und neu öffnen.
 Im Tab „Bons" den Bon öffnen und „Bearbeiten" wählen — alle Felder und Positionen
 lassen sich anpassen.
 
+## Was tun, wenn etwas nicht funktioniert
+
+**„Du bist offline"-Banner erscheint.** Neue Bons lassen sich erst wieder erfassen,
+sobald die Verbindung zurück ist — das Auslesen braucht eine Verbindung zum
+Server. Bereits gespeicherte Bons und Auswertungen bleiben in der Zwischenzeit
+einsehbar.
+
+**„Der Bon konnte gerade nicht ausgelesen werden."** Erscheint, wenn die
+Erkennung fehlschlägt (meist eine kurze Verbindungsstörung). Das Foto ist nicht
+verloren — Verbindung prüfen und „Bon auslesen" erneut antippen.
+
+**„Der Bon konnte gerade nicht gespeichert werden."** Erscheint beim Speichern.
+Wie beim Auslesen bleiben alle eingegebenen Daten im Formular erhalten — nichts
+geht verloren, ein erneuter Versuch nach kurzer Wartezeit reicht in der Regel.
+
+**Die App reagiert gar nicht mehr oder zeigt eine leere Seite.** App komplett
+schließen (aus der App-Übersicht wegwischen) und neu öffnen — das behebt die
+meisten Aussetzer, da dabei ein frischer Serverabruf erzwungen wird (siehe
+„Design und Bedienung" oben).
+
+**Nichts davon hilft.** Dann liegt es voraussichtlich am Cloudflare-Dienst selbst
+(sehr selten) — kurz warten und erneut versuchen ist in diesem Fall die einzig
+sinnvolle Option, da die App keine eigene Serverinfrastruktur hat, die manuell
+neu gestartet werden könnte.
+
 ---
 
 # Teil 2 — Management-Ebene
@@ -446,16 +471,73 @@ liefert.
 
 ## Frontend-Architektur
 
-Eine einzelne HTML-Datei, kein Framework, kein Build-Step — bewusst, um die App
-wartbar zu halten, ohne Tooling-Overhead. Fünf Tabs (`<section class="tab">`),
-Umschaltung per JavaScript-Klasse, kein Client-seitiges Routing.
+Eine einzelne HTML-Datei (`frontend/index.html`), fünf Tabs (`<section
+class="tab">`), Umschaltung per JavaScript-Klasse, kein Client-seitiges Routing —
+alles in einer Datei, ohne Framework und ohne Build-Step (siehe „PWA-Architektur"
+unten für die Begründung).
 
-**Service Worker** (`sw.js`): cached die App-Shell (HTML, Icons, Manifest) für
-Offline-Fähigkeit. Die HTML-Seite selbst wird **network-first** geladen (immer
-zuerst ein frischer Serverabruf, Cache nur als Offline-Fallback) — eine bewusste
-Korrektur, nachdem die ursprüngliche Stale-while-revalidate-Strategie dazu führte,
-dass neue Deployments erst beim übernächsten App-Start sichtbar wurden. Icons und
-Manifest bleiben cache-first, da sie sich praktisch nie ändern.
+## Design-System
+
+Die Oberfläche folgt einem festen Satz an Design-Tokens, direkt als CSS-Variablen
+im `<head>` von `frontend/index.html` definiert: Farben (`--bg`, `--card`, `--text`,
+`--text-secondary`, `--accent`, `--success`, `--warning`, `--danger`, `--info`),
+Radien (`--radius-input`, `--radius-button`, `--radius-card`). Verbindliche Vorgabe
+dafür ist der **Design-Guide-Torsten-Apps-v1.0**
+(`upload/Design-Guide-Torsten-Apps-v1.0.md`) — derselbe Guide, nach dem auch die
+anderen privaten Apps gestaltet sind, damit alle als zusammengehörige Familie
+wirken. Systemschrift statt Web-Font (`-apple-system, BlinkMacSystemFont, "Segoe
+UI", Roboto, Helvetica, Arial, sans-serif`), Abstände auf einem 4px-Raster.
+
+Wiederkehrende Bausteine, alle als CSS-Klassen im selben `<style>`-Block definiert:
+Karten (`.card`), drei Button-Stufen (Primär/Sekundär/Text), Status-Hinweise
+(`.notice-info` / `.notice-warning` / `.notice-success`), Mehrfachauswahl-Filter
+(togglebare Chips für Markt/Marktkategorie).
+
+**Hell-/Dunkelmodus**: eine einzige `@media (prefers-color-scheme: dark)`-Regel
+überschreibt dieselben Variablennamen mit dunklen Werten (zusätzlich
+`color-scheme: light dark` gesetzt, damit auch native Formularelemente mitziehen).
+Komponenten enthalten selbst keine feste Farbe, ausschließlich `var(--…)` — der
+komplette Farbsatz schaltet dadurch an einer einzigen Stelle um.
+
+**Barrierefreiheit**: sichtbare Fokuszustände in der Akzentfarbe, Kontraste an den
+Guide-Werten ausgerichtet (z.B. Sekundärtext `#65686D` auf `#FAFAF8` erfüllt WCAG AA
+für normalen Text), Bedienflächen bei Buttons/Eingabefeldern mindestens 44px hoch.
+
+## PWA-Architektur
+
+**`manifest.json`**: Name „Bon-Reader", `start_url`/`scope` „/", `display:
+standalone`, `theme_color` in der App-Akzentfarbe, drei Icon-Größen inklusive eines
+`purpose: maskable`-Icons (nötig, damit Android das Icon nicht in ein Quadrat
+beschneidet, sondern adaptiv an Form/Hintergrund des Homescreens anpasst).
+
+**Service-Worker-Strategie** (`sw.js`, Cache-Name `bon-reader-shell-v2`): Die
+App-Seite selbst (`index.html`) wird bewusst **network-first** geladen — bei jedem
+Öffnen wird zuerst ein frischer Serverabruf versucht, der Cache dient nur als
+Offline-Fallback. Icons und Manifest bleiben **cache-first**, da sie sich praktisch
+nie ändern.
+
+Grund für diese Aufteilung — die Cache-Falle, die wir gefunden und behoben haben:
+Die ursprüngliche Version cachte auch die App-Seite nach dem
+Stale-while-revalidate-Prinzip (sofort die gecachte Version zeigen, im Hintergrund
+aktualisieren). Für eine App, die noch häufig weiterentwickelt wird, bedeutete das:
+ein neues Deployment wurde erst beim **übernächsten** App-Start sichtbar — beim
+ersten Öffnen nach einem Deploy sah man noch die alte Version, der
+Hintergrund-Refresh kam zu spät, um das aktuelle Laden noch zu beeinflussen. Nach
+der Umstellung auf network-first für genau dieses eine Dokument reicht
+Schließen-und-neu-Öffnen, um die neue Version zu sehen.
+
+**Safe-Area-Handling**: `viewport-fit=cover` im `<meta name="viewport">` plus
+`env(safe-area-inset-top, 0px)` / `env(safe-area-inset-bottom, 0px)` als CSS-
+Variablen (`--safe-top`, `--safe-bottom`), eingerechnet in Kopfbereich-Padding und
+die untere Tab-Leiste — verhindert, dass Inhalte hinter der Notch oder dem
+Home-Indikator moderner iPhones verschwinden.
+
+**Warum kein Framework/Build-Step**: Eine einzelne HTML-Datei ohne React, Vue oder
+Bundler hält die App wartbar, ohne Tooling-Overhead — kein `npm install` vor jeder
+Änderung, kein Build-Schritt vor jedem Deploy, kein Versionskonflikt bei
+Abhängigkeiten. Bei diesem Umfang (fünf Tabs, kein komplexes
+Cross-Komponenten-State) überwiegt der Einfachheitsgewinn den Verzicht auf
+Komponenten-Wiederverwendung, den ein Framework böte.
 
 ## KI-Einsatz
 

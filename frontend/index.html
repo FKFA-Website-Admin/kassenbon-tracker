@@ -470,6 +470,18 @@
   <section id="tab-receipts" class="tab">
     <h1>Deine Bons</h1>
     <p class="subtitle">Alle erfassten Kassenbons im Überblick.</p>
+    <div class="filter-field" id="receiptsSortWrap" style="margin-bottom:14px;">
+      <label class="field-label">Sortieren nach</label>
+      <select id="receiptsSort">
+        <option value="created_desc">Neueste zuerst (Erfassung)</option>
+        <option value="date_desc">Kaufdatum, neu → alt</option>
+        <option value="date_asc">Kaufdatum, alt → neu</option>
+        <option value="amount_desc">Betrag, teuerster zuerst</option>
+        <option value="amount_asc">Betrag, günstigster zuerst</option>
+        <option value="items_desc">Positionen, meiste zuerst</option>
+        <option value="items_asc">Positionen, wenigste zuerst</option>
+      </select>
+    </div>
     <div id="receiptsList" class="row-list"></div>
     <div id="receiptDetail" style="display:none;"></div>
   </section>
@@ -975,7 +987,8 @@ async function loadReceiptsList() {
   listEl.style.display = 'block';
   listEl.innerHTML = '<div class="status"><span class="spinner"></span>Lade Bons …</div>';
   try {
-    const { receipts } = await apiGet('/api/receipts');
+    const sort = document.getElementById('receiptsSort').value;
+    const { receipts } = await apiGet('/api/receipts?limit=200&sort=' + sort);
     if (!receipts.length) {
       listEl.innerHTML = `
         <div class="empty-state">
@@ -997,7 +1010,7 @@ async function loadReceiptsList() {
           <strong>${r.store_name}</strong>
           <span>${fmtMoney(r.total_amount, r.currency)}</span>
         </div>
-        <div class="muted">${r.purchase_date || 'Kein Datum erkannt'}${r.store_category ? ' · ' + r.store_category : ''}</div>
+        <div class="muted">${r.purchase_date || 'Kein Datum erkannt'}${r.store_category ? ' · ' + r.store_category : ''} · ${r.item_count} ${r.item_count === 1 ? 'Position' : 'Positionen'}</div>
       `;
       div.addEventListener('click', () => loadReceiptDetail(r.id));
       listEl.appendChild(div);
@@ -1006,6 +1019,7 @@ async function loadReceiptsList() {
     listEl.innerHTML = `<div class="status">${notice('warning', friendlyError('load', e))}</div>`;
   }
 }
+document.getElementById('receiptsSort').addEventListener('change', loadReceiptsList);
 
 const ITEM_TYPE_LABELS = { discount: 'Rabatt', coupon: 'Coupon', deposit: 'Pfand', deposit_return: 'Pfand-Rückgabe', subtotal: 'Zwischensumme', fee: 'Gebühr' };
 
@@ -1639,7 +1653,9 @@ async function loadRecentReceiptsAnalytics(range) {
   const el = document.getElementById('recentReceiptsResult');
   el.innerHTML = '<div class="status"><span class="spinner"></span>Lade Bons …</div>';
   try {
-    const params = buildParams(range, { limit: '200' });
+    // Explicit date_desc: this widget is about recent purchases (Kaufdatum), unlike the
+    // Bons-tab list whose default is "neueste Erfassung" (created_desc).
+    const params = buildParams(range, { limit: '200', sort: 'date_desc' });
     const { receipts } = await apiGet('/api/receipts?' + params.toString());
     // store_category isn't a supported /api/receipts filter (that endpoint filters by store,
     // not category) — applied client-side here since the result set is small.

@@ -527,18 +527,30 @@ export default {
         }
         const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
 
-        // Receipts with no recognized date sort FIRST, not last — with a plain
-        // "ORDER BY purchase_date DESC", NULL dates sort to the very bottom (SQLite
-        // treats NULL as the lowest value), so a receipt the model couldn't date would
-        // silently fall off the default 50-item page and look like it was never saved.
-        // Undated receipts need attention, so they belong at the top, not hidden.
+        // "created_desc" (newest scanned/added first, via id — same ordering as created_at
+        // but with no timestamp-precision edge cases) is the default: it's what "neuester Bon
+        // oben" means on the Bons tab — when you added it, not the date printed on it. The
+        // other options are for the sort picker there. "date_desc" keeps the historical
+        // behavior (undated receipts sort FIRST, not last — see below) for callers like the
+        // Auswertung "Letzte Einkäufe" widget, which cares about purchase date, not scan time.
+        const SORT_OPTIONS = {
+          created_desc: "r.id DESC",
+          date_desc: "(r.purchase_date IS NULL) DESC, r.purchase_date DESC, r.id DESC",
+          date_asc: "(r.purchase_date IS NULL) DESC, r.purchase_date ASC, r.id DESC",
+          amount_desc: "(r.total_amount_cents IS NULL) ASC, r.total_amount_cents DESC",
+          amount_asc: "(r.total_amount_cents IS NULL) ASC, r.total_amount_cents ASC",
+          items_desc: "item_count DESC, r.id DESC",
+          items_asc: "item_count ASC, r.id DESC",
+        };
+        const orderBy = SORT_OPTIONS[url.searchParams.get("sort")] || SORT_OPTIONS.created_desc;
+
         const rows = await env.DB.prepare(
           `SELECT r.id, r.purchase_date, r.currency, r.total_amount_cents, s.name AS store_name, s.category AS store_category,
                   (SELECT COUNT(*) FROM items i WHERE i.receipt_id = r.id) AS item_count,
                   (SELECT SUM(i.total_price_cents) FROM items i WHERE i.receipt_id = r.id) AS items_total_cents
            FROM receipts r JOIN stores s ON s.id = r.store_id
            ${where}
-           ORDER BY (r.purchase_date IS NULL) DESC, r.purchase_date DESC, r.id DESC
+           ORDER BY ${orderBy}
            LIMIT ? OFFSET ?`
         )
           .bind(...binds, limit, offset)
