@@ -465,6 +465,8 @@
 
       <button type="submit" class="primary" style="margin-top:20px;">Bon speichern</button>
     </form>
+
+    <div id="priceAlerts" style="display:none;"></div>
   </section>
 
   <section id="tab-receipts" class="tab">
@@ -771,6 +773,36 @@ function notice(type, text) {
   return `<div class="notice notice-${type}">${icon}<span>${text}</span></div>`;
 }
 
+// Shown right after saving a receipt when an item's price notably differs from the same
+// product+quantity at another store already on file. Deliberately phrased as an observation
+// from your own data, not a general market claim (per the same caution as the Preisvergleich).
+function priceAlertText(a) {
+  const verb = a.direction === 'teurer' ? 'weniger' : 'mehr';
+  return `„${a.item_name}“ war hier ${fmtMoney(a.current_price)} — bei ${a.compare_store} zuletzt ${fmtMoney(a.compare_price)} (${a.diff_percent} % ${verb}).`;
+}
+
+function renderPriceAlerts(alerts) {
+  const el = document.getElementById('priceAlerts');
+  if (!alerts || !alerts.length) {
+    el.style.display = 'none';
+    el.innerHTML = '';
+    return;
+  }
+  el.style.display = 'block';
+  el.innerHTML = `
+    <div class="card">
+      <h3>Preis-Hinweis</h3>
+      <p class="card-hint">Basiert auf deinen bisher erfassten Bons — kein allgemeiner Marktvergleich.</p>
+      ${alerts.map((a) => notice(a.direction === 'teurer' ? 'warning' : 'success', priceAlertText(a))).join('')}
+      <button type="button" class="text-btn" id="btnDismissPriceAlerts">Ausblenden</button>
+    </div>
+  `;
+  document.getElementById('btnDismissPriceAlerts').addEventListener('click', () => {
+    el.style.display = 'none';
+    el.innerHTML = '';
+  });
+}
+
 async function apiGet(path) {
   const r = await fetch(API + path);
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
@@ -879,6 +911,7 @@ fileInput.addEventListener('change', async () => {
   if (!file) return;
   parseStatus.style.display = 'none';
   reviewForm.style.display = 'none';
+  renderPriceAlerts(null);
   const compressed = await compressImage(file);
   currentImage = { base64: compressed.base64, mediaType: compressed.mediaType };
   preview.src = compressed.previewUrl;
@@ -893,6 +926,13 @@ fileInput.addEventListener('change', async () => {
 function addItemRow(item) {
   const row = document.createElement('div');
   row.className = 'item-row-block';
+  // canonical_name/brand come from the parse-time classification and aren't shown as their
+  // own fields — stashed here so they can ride along to the save request. Only applied at
+  // submit time if the item name wasn't edited since (see reviewForm submit handler): if the
+  // user retypes the article text, the original classification no longer necessarily matches.
+  row.dataset.originalName = item?.name ?? '';
+  row.dataset.canonicalName = item?.canonical_name || '';
+  row.dataset.brand = item?.brand || '';
   row.innerHTML = `
     <div class="item-row-top">
       <input class="it-name" placeholder="Artikel" value="${(item?.name ?? '').replace(/"/g, '&quot;')}">
@@ -948,14 +988,20 @@ reviewForm.addEventListener('submit', async (ev) => {
   const submitBtn = reviewForm.querySelector('button[type="submit"]');
   submitBtn.disabled = true;
   try {
-    const items = [...itemsEditor.querySelectorAll('.item-row-block')].map((row) => ({
-      name: row.querySelector('.it-name').value,
-      quantity: parseFloat(row.querySelector('.it-qty').value) || 1,
-      unit_price: row.querySelector('.it-unit').value ? parseFloat(row.querySelector('.it-unit').value) : null,
-      total_price: parseFloat(row.querySelector('.it-total').value) || 0,
-      category: row.querySelector('.it-category').value || null,
-    }));
-    await saveReceiptWithDuplicateCheck({
+    const items = [...itemsEditor.querySelectorAll('.item-row-block')].map((row) => {
+      const name = row.querySelector('.it-name').value;
+      const nameUnchanged = name === row.dataset.originalName;
+      return {
+        name,
+        quantity: parseFloat(row.querySelector('.it-qty').value) || 1,
+        unit_price: row.querySelector('.it-unit').value ? parseFloat(row.querySelector('.it-unit').value) : null,
+        total_price: parseFloat(row.querySelector('.it-total').value) || 0,
+        category: row.querySelector('.it-category').value || null,
+        canonical_name: nameUnchanged ? row.dataset.canonicalName || null : null,
+        brand: nameUnchanged ? row.dataset.brand || null : null,
+      };
+    });
+    const result = await saveReceiptWithDuplicateCheck({
       store_name: reviewForm.store_name.value,
       store_address: reviewForm.store_address.value,
       store_category: reviewForm.store_category.value || null,
@@ -971,6 +1017,7 @@ reviewForm.addEventListener('submit', async (ev) => {
     itemsEditor.innerHTML = '';
     resetCaptureCard();
     showToast('Bon gespeichert.', 'success');
+    renderPriceAlerts(result?.price_alerts);
   } catch (e) {
     if (e.message === 'Speichern abgebrochen.') return;
     showToast(friendlyError('save', e), 'danger');

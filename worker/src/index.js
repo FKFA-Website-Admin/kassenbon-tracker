@@ -267,23 +267,35 @@ async function findOrCreateStore(env, name, address, category, chainName) {
 // Products mirror the existing normalized_name grouping (already used app-wide for
 // cross-store comparisons) rather than inventing a separate fuzzy-matching identity — this
 // keeps "same product" consistent with what the rest of the app already means by that phrase.
-// canonical_name is refreshed each time (harmless if it improves), but brand/category/package
-// info stick once set, same reasoning as store category: don't let a fresh, possibly-worse
-// guess silently overwrite a good one.
+// brand/category/package info stick once set, same reasoning as store category: don't let a
+// fresh, possibly-worse guess silently overwrite a good one. canonical_name only gets
+// overwritten by a *meaningful* proposal (not empty, not just the raw normalized text) — a
+// caller that doesn't supply one (e.g. an item added manually, bypassing classification)
+// must not downgrade an already-good name back to "esn designer bar"-style raw text.
 async function findOrCreateProduct(env, normalizedName, canonicalName, brand, category, packageSize, packageUnit) {
   if (!normalizedName) return null;
+  const trimmed = canonicalName && canonicalName.trim() ? canonicalName.trim() : null;
+  const meaningfulCanonical = trimmed && trimmed.toLowerCase() !== normalizedName ? trimmed : null;
   const row = await env.DB.prepare(
     `INSERT INTO products (normalized_name, canonical_name, brand, category, package_size, package_unit)
      VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT(normalized_name) DO UPDATE SET
-       canonical_name = excluded.canonical_name,
+       canonical_name = COALESCE(?, products.canonical_name),
        brand = COALESCE(products.brand, excluded.brand),
        category = COALESCE(products.category, excluded.category),
        package_size = COALESCE(products.package_size, excluded.package_size),
        package_unit = COALESCE(products.package_unit, excluded.package_unit)
      RETURNING id`
   )
-    .bind(normalizedName, canonicalName || normalizedName, brand || null, category || null, packageSize, packageUnit)
+    .bind(
+      normalizedName,
+      meaningfulCanonical || normalizedName,
+      brand || null,
+      category || null,
+      packageSize,
+      packageUnit,
+      meaningfulCanonical
+    )
     .first();
   return row.id;
 }
@@ -408,6 +420,72 @@ async function replaceItems(env, receiptId, items) {
   if (stmts.length) await env.DB.batch(stmts);
 }
 
+// Price-comparison alert: for each just-saved item, look for the same canonical
+// product bought in the same quantity at a *different* store, and flag it when this
+// price differs meaningfully from what was paid there. Deliberately conservative:
+// exact product (via product_id, not just similar text) and exact quantity match —
+// per the user's own framing ("gleiches Produkt mit gleicher Menge") — plus a noise
+// floor (under 5 cents or under 3% is typical price/rounding variation, not a real
+// difference worth surfacing). Capped to the 5 largest differences so a big shop
+// doesn't produce a wall of alerts.
+async function findPriceAlerts(env, receiptId, storeId) {
+  const items = await env.DB.prepare(
+    `SELECT i.id, i.quantity, i.unit_price_cents, i.product_id, COALESCE(p.canonical_name, i.name) AS display_name
+     FROM items i LEFT JOIN products p ON p.id = i.product_id
+     WHERE i.receipt_id = ? AND i.product_id IS NOT NULL AND i.unit_price_cents IS NOT NULL
+       AND (i.item_type IS NULL OR i.item_type = 'product')`
+  )
+    .bind(receiptId)
+    .all();
+
+  const alerts = [];
+  for (const item of items.results) {
+    const rows = await env.DB.prepare(
+      `SELECT i.unit_price_cents, s.name AS store_name, r.purchase_date
+       FROM items i
+       JOIN receipts r ON r.id = i.receipt_id
+       JOIN stores s ON s.id = r.store_id
+       WHERE i.product_id = ? AND i.quantity = ? AND r.store_id != ?
+         AND i.unit_price_cents IS NOT NULL AND (i.item_type IS NULL OR i.item_type = 'product')
+       ORDER BY r.purchase_date DESC, r.id DESC`
+    )
+      .bind(item.product_id, item.quantity, storeId)
+      .all();
+    if (!rows.results.length) continue;
+
+    // Most recent price per other store — an old price from years ago is a weaker
+    // signal than what that store charged the last time this exact product was seen.
+    const latestByStore = new Map();
+    for (const row of rows.results) {
+      if (!latestByStore.has(row.store_name)) latestByStore.set(row.store_name, row.unit_price_cents);
+    }
+
+    let best = null;
+    for (const [storeName, priceCents] of latestByStore) {
+      const diff = item.unit_price_cents - priceCents;
+      if (!best || Math.abs(diff) > Math.abs(best.diff)) best = { storeName, priceCents, diff };
+    }
+    if (!best) continue;
+
+    const diffAbs = Math.abs(best.diff);
+    const pct = best.priceCents ? (diffAbs / best.priceCents) * 100 : 0;
+    if (diffAbs < 5 || pct < 3) continue;
+
+    alerts.push({
+      item_name: item.display_name,
+      current_price: fromCents(item.unit_price_cents),
+      compare_store: best.storeName,
+      compare_price: fromCents(best.priceCents),
+      direction: best.diff > 0 ? "teurer" : "günstiger",
+      diff_amount: fromCents(diffAbs),
+      diff_percent: Math.round(pct),
+    });
+  }
+
+  alerts.sort((a, b) => b.diff_amount - a.diff_amount);
+  return alerts.slice(0, 5);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -499,8 +577,10 @@ export default {
           .bind(r2Key, rawExtraction, receiptId)
           .run();
 
+        const priceAlerts = await findPriceAlerts(env, receiptId, store.id);
+
         const receipt = await loadReceipt(env, receiptId);
-        return json({ receipt }, 201);
+        return json({ receipt, price_alerts: priceAlerts }, 201);
       }
 
       // GET /api/receipts — list
