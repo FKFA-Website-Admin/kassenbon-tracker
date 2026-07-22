@@ -548,7 +548,7 @@
 
     <div class="card">
       <h3>Filter</h3>
-      <p class="card-hint">Gilt für alle Auswertungen auf dieser Seite.</p>
+      <p class="card-hint">Wirkt auf die Kennzahlenkarten und alle Auswertungen unten — außer den Preisvergleich ganz unten, der immer über den gesamten Datenbestand sucht.</p>
       <div class="filter-row">
         <div class="filter-field">
           <label class="field-label">Zeitraum</label>
@@ -619,17 +619,6 @@
       <button type="button" class="text-btn" id="btnResetFilter" style="padding:8px 2px 0;">Filter zurücksetzen</button>
     </div>
 
-    <div class="card">
-      <h3>Märkte zusammenführen</h3>
-      <p class="card-hint">Falls ein Markt unter mehreren Schreibweisen erfasst wurde (z. B. Tippfehler in der Adresse).</p>
-      <label class="field-label">Diesen Markt …</label>
-      <select id="mergeFrom"></select>
-      <label class="field-label">… zusammenführen in diesen Markt</label>
-      <select id="mergeInto"></select>
-      <button type="button" class="secondary" id="btnMergeStores" style="margin-top:12px;">Zusammenführen</button>
-      <p class="card-hint" id="mergeHint" style="margin-top:10px;">Alle Bons des ersten Markts werden dem zweiten zugeordnet. Zukünftige Scans mit derselben Schreibweise landen automatisch beim zusammengeführten Markt.</p>
-    </div>
-
     <div class="stat-tiles">
       <div class="stat-tile">
         <div class="label">Gesamtausgaben</div>
@@ -661,7 +650,7 @@
 
     <div class="card" id="storesCard">
       <h3>Ausgaben pro Markt</h3>
-      <p class="card-hint">Welcher Markt kostet dich am meisten?</p>
+      <p class="card-hint">Nur Supermärkte, unabhängig vom Kategorie-Filter oben. Zum Aufschlüsseln auf einen Markt tippen.</p>
       <div id="storesResult"></div>
     </div>
 
@@ -671,7 +660,7 @@
       <div id="storeCategoriesResult"></div>
     </div>
 
-    <div class="card">
+    <div class="card" id="itemCategoriesCard">
       <h3>Lebensmittel-Kategorien</h3>
       <p class="card-hint">Wofür du im Supermarkt am meisten ausgibst.</p>
       <div id="itemCategoriesResult"></div>
@@ -685,12 +674,23 @@
 
     <div class="card">
       <h3>Preisvergleich</h3>
-      <p class="card-hint">Vergleiche Preise desselben Artikels über mehrere Märkte.</p>
-      <div class="flex">
-        <input id="productSearch" placeholder="z. B. Milch">
-        <button class="secondary" id="btnSearchProduct" style="flex:0 0 auto;">Vergleichen</button>
+      <p class="card-hint">Vergleiche Preise desselben Artikels über mehrere Märkte. Durchsucht immer alle Bons, unabhängig vom Filter oben.</p>
+      <div class="flex" style="gap:10px;">
+        <input id="productSearch" placeholder="z. B. Milch" style="flex:1;">
+        <button class="primary" id="btnSearchProduct" style="flex:0 0 auto; width:auto; padding:0 20px;">Vergleichen</button>
       </div>
       <div id="productResult"></div>
+    </div>
+
+    <div class="card">
+      <h3>Märkte zusammenführen</h3>
+      <p class="card-hint">Falls ein Markt unter mehreren Schreibweisen erfasst wurde (z. B. Tippfehler in der Adresse).</p>
+      <label class="field-label">Diesen Markt …</label>
+      <select id="mergeFrom"></select>
+      <label class="field-label">… zusammenführen in diesen Markt</label>
+      <select id="mergeInto"></select>
+      <button type="button" class="secondary" id="btnMergeStores" style="margin-top:12px;">Zusammenführen</button>
+      <p class="card-hint" id="mergeHint" style="margin-top:10px;">Alle Bons des ersten Markts werden dem zweiten zugeordnet. Zukünftige Scans mit derselben Schreibweise landen automatisch beim zusammengeführten Markt.</p>
     </div>
 
     <div class="app-footer">
@@ -1642,19 +1642,36 @@ async function loadMonthlyChart(range) {
   }
 }
 
+// Sets the Markt-Filter to exactly this store and scrolls to the Lebensmittel-Kategorien
+// card below, whose filtered content then answers "wofür gebe ich bei DIESEM Markt aus" —
+// reuses the existing filter machinery instead of a separate drill-down page.
+function drillIntoStore(storeId) {
+  filterState.storeIds = [String(storeId)];
+  storeMultiSelect?.updateToggleLabel();
+  loadAnalytics().then(() => {
+    document.getElementById('itemCategoriesCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+}
+
 async function loadStoresAnalytics(range) {
   const el = document.getElementById('storesResult');
   el.innerHTML = '<div class="status"><span class="spinner"></span>Lade Märkte …</div>';
   try {
-    const params = buildParams(range);
+    // Deliberately forced to Supermarkt regardless of the Marktkategorie filter above —
+    // "Ausgaben nach Marktkategorie" below already covers the cross-category breakdown, so
+    // mixing one-off Restaurant/Café visits into a "top markets" ranking would just be noise.
+    const params = buildParams(range, { store_category: 'Supermarkt' });
     const { stores } = await apiGet('/api/analytics/stores?' + params.toString());
     if (!stores.length) {
-      el.innerHTML = '<p class="muted">Keine Daten im gewählten Zeitraum.</p>';
+      el.innerHTML = '<p class="muted">Keine Supermarkt-Einkäufe im gewählten Zeitraum.</p>';
       return;
     }
     el.innerHTML = `<table><thead><tr><th>Markt</th><th class="num">Bons</th><th class="num">Summe</th></tr></thead><tbody>
-      ${stores.map((s) => `<tr><td>${s.store_name}</td><td class="num">${s.receipt_count}</td><td class="num">${fmtMoney(s.total_amount)}</td></tr>`).join('')}
+      ${stores.map((s) => `<tr class="row-clickable" data-store-id="${s.store_id}"><td>${s.store_name}</td><td class="num">${s.receipt_count}</td><td class="num">${fmtMoney(s.total_amount)}</td></tr>`).join('')}
     </tbody></table>`;
+    el.querySelectorAll('tr[data-store-id]').forEach((row) => {
+      row.addEventListener('click', () => drillIntoStore(row.dataset.storeId));
+    });
   } catch (e) {
     el.innerHTML = notice('warning', friendlyError('load', e));
   }
@@ -1748,6 +1765,29 @@ document.getElementById('btnSearchProduct').addEventListener('click', async () =
       el.innerHTML = '<p class="muted">Keine Treffer für „' + name + '".</p>';
       return;
     }
+
+    // Highlight the cheapest/most expensive purchase per matching quantity — comparing a
+    // single Stück to a 6er-Pack would be misleading, so only entries with the same quantity
+    // are compared against each other. Skipped when everyone paid the same price (nothing to
+    // call out) or when only one entry exists for that quantity (nothing to compare against).
+    const byQty = new Map();
+    entries.forEach((e) => {
+      const key = String(e.quantity ?? '');
+      if (!byQty.has(key)) byQty.set(key, []);
+      byQty.get(key).push(e);
+    });
+    byQty.forEach((group) => {
+      const prices = group.map((e) => e.total_price).filter((p) => p != null);
+      if (prices.length < 2) return;
+      const min = Math.min(...prices);
+      const max = Math.max(...prices);
+      if (min === max) return;
+      group.forEach((e) => {
+        if (e.total_price === min) e._priceFlag = 'min';
+        else if (e.total_price === max) e._priceFlag = 'max';
+      });
+    });
+
     el.innerHTML = `<table><thead><tr><th>Artikel</th><th>Markt</th><th>Datum</th><th class="num">Preis</th></tr></thead><tbody>
       ${entries.map((e) => {
         const primary = e.canonical_name || e.name;
@@ -1756,7 +1796,8 @@ document.getElementById('btnSearchProduct').addEventListener('click', async () =
         if (e.brand) secondaryBits.push(e.brand);
         const secondary = secondaryBits.length ? `<br><span class="muted" style="font-size:12px;">${secondaryBits.join(' · ')}</span>` : '';
         const grundpreis = e.price_per_base_unit != null ? `<br><span class="muted" style="font-size:12px;">${fmtMoney(e.price_per_base_unit)}/${e.package_unit}</span>` : '';
-        return `<tr><td>${primary}${secondary}</td><td>${e.store_name}</td><td>${e.purchase_date || ''}</td><td class="num">${fmtMoney(e.total_price)}${grundpreis}</td></tr>`;
+        const flag = e._priceFlag === 'min' ? ' <span class="badge badge-ok">günstigster</span>' : e._priceFlag === 'max' ? ' <span class="badge badge-warning">teuerster</span>' : '';
+        return `<tr><td>${primary}${secondary}</td><td>${e.store_name}${flag}</td><td>${e.purchase_date || ''}</td><td class="num">${fmtMoney(e.total_price)}${grundpreis}</td></tr>`;
       }).join('')}
     </tbody></table>`;
   } catch (e) {
