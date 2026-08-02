@@ -441,6 +441,7 @@
         <option>Café</option>
         <option>Baumarkt</option>
         <option>Drogerie</option>
+        <option>Tankstelle</option>
         <option>Sonstiges</option>
       </select>
       <div class="flex">
@@ -1148,7 +1149,7 @@ function renderReceiptEditForm(id, receipt) {
       <label class="field-label">Kategorie</label>
       <select name="store_category">
         <option value="">Bitte wählen</option>
-        ${['Supermarkt', 'Bäckerei', 'Restaurant', 'Café', 'Baumarkt', 'Drogerie', 'Sonstiges']
+        ${['Supermarkt', 'Bäckerei', 'Restaurant', 'Café', 'Baumarkt', 'Drogerie', 'Tankstelle', 'Sonstiges']
           .map((c) => `<option ${c === receipt.store.category ? 'selected' : ''}>${c}</option>`)
           .join('')}
       </select>
@@ -1245,7 +1246,7 @@ const filterState = {
   storeIds: [],
   storeCategories: [],
 };
-const STORE_CATEGORY_LIST = ['Supermarkt', 'Bäckerei', 'Restaurant', 'Café', 'Baumarkt', 'Drogerie', 'Sonstiges'];
+const STORE_CATEGORY_LIST = ['Supermarkt', 'Bäckerei', 'Restaurant', 'Café', 'Baumarkt', 'Drogerie', 'Tankstelle', 'Sonstiges'];
 let allStoresCache = [];
 
 function monthBounds(year, month) {

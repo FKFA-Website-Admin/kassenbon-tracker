@@ -57,7 +57,7 @@ const VISION_MODEL = "@cf/mistralai/mistral-small-3.1-24b-instruct";
 
 // Store type — what kind of business this is (drives which analytics apply, e.g. only
 // Supermarkt/Bäckerei purchases get a Lebensmittel-category breakdown).
-const STORE_CATEGORIES = ["Supermarkt", "Bäckerei", "Restaurant", "Café", "Baumarkt", "Drogerie", "Sonstiges"];
+const STORE_CATEGORIES = ["Supermarkt", "Bäckerei", "Restaurant", "Café", "Baumarkt", "Drogerie", "Tankstelle", "Sonstiges"];
 // Lebensmittel-category per line item — only meaningful for Supermarkt/Bäckerei receipts.
 const ITEM_CATEGORIES = [
   "Obst & Gemüse",
