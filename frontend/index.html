@@ -267,6 +267,28 @@
 
   img.preview { width: 100%; border-radius: 12px; margin-top: 10px; display: block; }
 
+  /* Retake/Auslesen sit on top of the photo itself, pinned to the top edge, so both stay
+     reachable without scrolling past a tall receipt image. */
+  .photo-preview-wrap { position: relative; margin-top: 10px; }
+  .photo-preview-wrap .preview { margin-top: 0; }
+  .photo-actions-overlay {
+    position: absolute; top: 10px; left: 10px; right: 10px;
+    display: flex; gap: 8px; justify-content: flex-end;
+  }
+  .photo-action-btn {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    background: rgba(28, 29, 31, 0.72); color: #fff; border: none;
+    border-radius: 999px; min-height: 40px; padding: 0 16px;
+    font-family: inherit; font-size: 13px; font-weight: 600;
+    backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+    cursor: pointer; transition: opacity 120ms ease, transform 120ms ease;
+  }
+  .photo-action-btn:active { transform: scale(0.96); }
+  .photo-action-btn svg { width: 18px; height: 18px; flex-shrink: 0; }
+  .photo-action-btn-primary { background: var(--accent); }
+  .photo-action-btn:disabled { opacity: 0.6; cursor: default; }
+  #btnRetake.photo-action-btn { padding: 0; width: 40px; }
+
   .status { text-align: center; padding: 32px 16px; color: var(--text-secondary); font-size: 15px; }
   .spinner {
     width: 20px; height: 20px; border-radius: 50%;
@@ -416,10 +438,22 @@
       <input type="file" accept="image/*" capture="environment" id="fileInput" class="file-input-hidden">
       <label for="fileInput" class="primary" id="fileLabel">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="14" r="3.4"/></svg>
-        <span id="fileLabelText">Bon fotografieren</span>
+        <span>Bon fotografieren</span>
       </label>
-      <img id="preview" class="preview" style="display:none">
-      <button class="primary" id="btnParse" style="margin-top:14px; display:none;">Bon auslesen</button>
+      <!-- Both actions sit directly on the photo (not below it) so they're reachable without
+           scrolling past a tall receipt image — that was the whole point of this layout. -->
+      <div class="photo-preview-wrap" id="previewWrap" style="display:none;">
+        <img id="preview" class="preview">
+        <div class="photo-actions-overlay">
+          <label for="fileInput" class="photo-action-btn" id="btnRetake" title="Anderes Foto wählen" aria-label="Anderes Foto wählen">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          </label>
+          <button type="button" class="photo-action-btn photo-action-btn-primary" id="btnParse">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            <span>Bon auslesen</span>
+          </button>
+        </div>
+      </div>
       <div id="parseStatus" class="status" style="display:none;"></div>
     </div>
 
@@ -889,19 +923,16 @@ let currentImage = null; // { base64, mediaType }
 
 const fileInput = document.getElementById('fileInput');
 const preview = document.getElementById('preview');
+const previewWrap = document.getElementById('previewWrap');
 const btnParse = document.getElementById('btnParse');
 const parseStatus = document.getElementById('parseStatus');
 const reviewForm = document.getElementById('reviewForm');
 const itemsEditor = document.getElementById('itemsEditor');
 const fileLabel = document.getElementById('fileLabel');
-const fileLabelText = document.getElementById('fileLabelText');
 
 function resetCaptureCard() {
-  fileLabel.classList.remove('secondary');
-  fileLabel.classList.add('primary');
-  fileLabelText.textContent = 'Bon fotografieren';
-  preview.style.display = 'none';
-  btnParse.style.display = 'none';
+  fileLabel.style.display = 'flex';
+  previewWrap.style.display = 'none';
   btnParse.disabled = false;
   fileInput.value = '';
   currentImage = null;
@@ -916,11 +947,8 @@ fileInput.addEventListener('change', async () => {
   const compressed = await compressImage(file);
   currentImage = { base64: compressed.base64, mediaType: compressed.mediaType };
   preview.src = compressed.previewUrl;
-  preview.style.display = 'block';
-  fileLabel.classList.remove('primary');
-  fileLabel.classList.add('secondary');
-  fileLabelText.textContent = 'Anderes Foto wählen';
-  btnParse.style.display = 'flex';
+  fileLabel.style.display = 'none';
+  previewWrap.style.display = 'block';
   btnParse.disabled = false;
 });
 
@@ -965,8 +993,7 @@ btnParse.addEventListener('click', async () => {
     });
     parseStatus.style.display = 'none';
     reviewForm.style.display = 'block';
-    preview.style.display = 'none';
-    btnParse.style.display = 'none';
+    previewWrap.style.display = 'none';
     reviewForm.store_name.value = extraction.store_name || '';
     reviewForm.store_address.value = extraction.store_address || '';
     reviewForm.store_category.value = extraction.store_category || '';
