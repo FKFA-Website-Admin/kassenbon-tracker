@@ -615,7 +615,7 @@ Deploy-Befehl:
 npx wrangler deploy
 
 # Frontend deployen — --branch=main ist Pflicht, siehe Hinweis unten
-npx wrangler pages deploy frontend --branch=main
+npx wrangler pages deploy frontend --project-name=kassenbon-tracker --branch=main
 ```
 
 Nach einem Worker-Deploy kann es einige Sekunden dauern, bis alle
@@ -649,7 +649,7 @@ echten Daten.
 | Zweck | Befehl |
 |---|---|
 | Worker deployen | `npx wrangler deploy` |
-| Frontend deployen | `npx wrangler pages deploy frontend --branch=main` |
+| Frontend deployen | `npx wrangler pages deploy frontend --project-name=kassenbon-tracker --branch=main` |
 | Migration anwenden | `npx wrangler d1 migrations apply kassenbon-tracker-db --remote` |
 | SQL-Abfrage direkt ausführen | `npx wrangler d1 execute kassenbon-tracker-db --remote --command "SELECT …"` |
 | SQL-Datei ausführen | `npx wrangler d1 execute kassenbon-tracker-db --remote --file datei.sql` |
