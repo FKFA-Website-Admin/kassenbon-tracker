@@ -116,11 +116,12 @@
     align-items: center;
     gap: 3px;
     padding: 10px 0 8px;
-    margin: 6px 6px 0;
+    margin: 6px 2px 0;
+    min-width: 0;
     background: none;
     border: none;
     border-radius: 12px;
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 600;
     color: var(--text-secondary);
     cursor: pointer;
@@ -357,6 +358,26 @@
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
   .badge-ok { background: var(--success-wash); color: var(--success); }
   .badge-warning { background: var(--warning-wash); color: var(--warning); }
+  .badge-accent { background: var(--accent-wash); color: var(--accent); }
+  .badge-muted { background: var(--surface-alt); color: var(--text-secondary); }
+
+  /* Einkaufsplanung */
+  .plan-row { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .plan-row:last-child { border-bottom: none; }
+  .plan-row input[type=checkbox] { width: 22px; height: 22px; min-height: 0; padding: 0; margin-top: 2px; flex-shrink: 0; accent-color: var(--accent); }
+  .plan-row-main { flex: 1; min-width: 0; }
+  .plan-row-title { font-weight: 600; font-size: 15px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .plan-row-meta { color: var(--text-secondary); font-size: 13px; margin-top: 3px; }
+  .plan-toggle { display: flex; align-items: center; gap: 10px; padding-top: 14px; font-size: 14px; color: var(--text-secondary); cursor: pointer; }
+  .plan-toggle input { width: 20px; height: 20px; min-height: 0; padding: 0; accent-color: var(--accent); }
+  .shop-item { padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .shop-item:last-child { border-bottom: none; }
+  .shop-item-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .shop-item-name { font-weight: 600; font-size: 15px; min-width: 0; }
+  .shop-qty { width: 64px; min-height: 40px; padding: 0 6px; text-align: center; font-size: 15px; flex-shrink: 0; }
+  .shop-qty-label { font-size: 12px; color: var(--text-secondary); text-align: right; flex-shrink: 0; }
+  .shop-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .shop-links a { font-size: 13px; font-weight: 600; color: var(--accent); background: var(--accent-wash); text-decoration: none; padding: 0 12px; min-height: 36px; border-radius: 999px; display: inline-flex; align-items: center; }
 
   /* Multiple-choice filter (Markt / Marktkategorie) */
   .multiselect { position: relative; }
@@ -577,6 +598,29 @@
     <div id="productEditWrap" style="display:none;"></div>
   </section>
 
+  <section id="tab-planning" class="tab">
+    <h1>Einkaufsplanung</h1>
+    <p class="subtitle">Deine Stammartikel aus den bisherigen Bons. Fälliges ist vorausgewählt.</p>
+
+    <div class="card">
+      <h3>Einkaufsliste</h3>
+      <p class="card-hint">Aus deiner Auswahl unten. Die Suchlinks öffnen die Preissuche für den jeweiligen Artikel.</p>
+      <div id="planShopping"></div>
+      <div class="flex" style="margin-top:14px;">
+        <button type="button" class="secondary" id="btnPlanCopy">Liste kopieren</button>
+        <button type="button" class="secondary" id="btnPlanCsv">Als CSV laden</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Stammartikel</h3>
+      <p class="card-hint" id="planHint">Artikel, die du an mindestens 3 verschiedenen Tagen gekauft hast.</p>
+      <div id="planList"></div>
+      <label class="plan-toggle"><input type="checkbox" id="planShowInactive"><span id="planInactiveLabel">Auch länger nicht gekaufte anzeigen</span></label>
+      <button type="button" class="text-btn" id="btnPlanReset" style="margin-top:6px;">Auswahl auf Fälliges zurücksetzen</button>
+    </div>
+  </section>
+
   <section id="tab-analytics" class="tab">
     <h1>Auswertung</h1>
     <p class="subtitle">Deine Ausgaben auf einen Blick.</p>
@@ -752,6 +796,10 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 8 12 3 4 8v12h16Z"/><path d="M8 21v-6h8v6"/></svg>
     Produkte
   </button>
+  <button data-tab="tab-planning">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11l2 2 4-4M9 17h6"/></svg>
+    Planung
+  </button>
   <button data-tab="tab-analytics">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M12 20V4M20 20v-7"/><path d="M4 20h16"/></svg>
     Auswertung
@@ -897,6 +945,7 @@ document.querySelectorAll('nav button').forEach((btn) => {
     if (btn.dataset.tab === 'tab-analytics') loadAnalytics();
     if (btn.dataset.tab === 'tab-markets') loadMarkets();
     if (btn.dataset.tab === 'tab-products') loadProducts();
+    if (btn.dataset.tab === 'tab-planning') loadPlanning();
   });
 });
 
@@ -2034,6 +2083,179 @@ function renderProductEditForm(product) {
   });
   wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+
+// ---------- Einkaufsplanung ----------
+const PLAN_KEY = 'bonreader.plan.v1';
+let planProducts = [];
+let planState = { ids: null, qty: {} }; // ids: null = noch nie gewählt → Fälliges vorauswählen
+
+function loadPlanState() {
+  try {
+    const s = JSON.parse(localStorage.getItem(PLAN_KEY));
+    if (s && typeof s === 'object') planState = { ids: Array.isArray(s.ids) ? s.ids : null, qty: s.qty || {} };
+  } catch (e) { /* Storage nicht verfügbar – Auswahl gilt dann nur für diese Sitzung */ }
+}
+function savePlanState() {
+  try { localStorage.setItem(PLAN_KEY, JSON.stringify(planState)); } catch (e) { /* ignorieren */ }
+}
+const escHtml = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const dueIds = () => planProducts.filter((p) => p.status === 'ueberfaellig' || p.status === 'bald').map((p) => p.product_id);
+const planSelected = () => new Set(planState.ids ?? dueIds());
+
+function agoText(days) {
+  if (days === 0) return 'heute';
+  if (days === 1) return 'gestern';
+  return `vor ${days} Tagen`;
+}
+function planQty(p) {
+  if (p.price_variable) return null; // nach Gewicht – keine Stückzahl
+  const stored = planState.qty[p.product_id];
+  return stored != null ? stored : Math.max(1, Math.round(p.typical_quantity || 1));
+}
+function searchQuery(p) {
+  const name = p.name || '';
+  const brand = p.brand && !name.toLowerCase().includes(p.brand.toLowerCase()) ? p.brand : '';
+  const size = p.package_size && !/\d/.test(name) ? `${p.package_size} ${p.package_unit || ''}` : '';
+  return [brand, name, size].join(' ').replace(/\s+/g, ' ').trim();
+}
+function shopLinks(p) {
+  const q = encodeURIComponent(searchQuery(p));
+  return [
+    ['Idealo', `https://www.idealo.de/preisvergleich/MainSearchProductCategory.html?q=${q}`],
+    ['Google Shopping', `https://www.google.com/search?tbm=shop&q=${q}`],
+    ['REWE Online', `https://shop.rewe.de/productList?search=${q}`],
+    ['Amazon', `https://www.amazon.de/s?k=${q}`],
+  ];
+}
+
+async function loadPlanning() {
+  const listEl = document.getElementById('planList');
+  listEl.innerHTML = '<div class="status"><span class="spinner"></span>Lade Stammartikel …</div>';
+  try {
+    loadPlanState();
+    const { products } = await apiGet('/api/planning');
+    planProducts = products;
+    if (planState.ids === null) { planState.ids = dueIds(); savePlanState(); }
+    renderPlanList();
+    renderPlanShopping();
+  } catch (e) {
+    listEl.innerHTML = notice('warning', friendlyError('load', e));
+  }
+}
+
+function renderPlanList() {
+  const showInactive = document.getElementById('planShowInactive').checked;
+  const inactiveCount = planProducts.filter((p) => p.status === 'inaktiv').length;
+  document.getElementById('planInactiveLabel').textContent = `Auch länger nicht gekaufte anzeigen (${inactiveCount})`;
+  const visible = planProducts.filter((p) => showInactive || p.status !== 'inaktiv');
+  const el = document.getElementById('planList');
+  if (!visible.length) {
+    el.innerHTML = '<p class="muted">Noch keine Stammartikel – sobald du Artikel an mindestens 3 verschiedenen Tagen gekauft hast, erscheinen sie hier.</p>';
+    return;
+  }
+  const selected = planSelected();
+  const badge = { ueberfaellig: '<span class="badge badge-warning">überfällig</span>', bald: '<span class="badge badge-accent">bald fällig</span>', inaktiv: '<span class="badge badge-muted">länger nicht gekauft</span>' };
+  el.innerHTML = visible.map((p) => {
+    const parts = [`alle ~${p.interval_days} ${p.interval_days === 1 ? 'Tag' : 'Tage'}`, `zuletzt ${agoText(p.days_since_last)}`];
+    if (p.typical_price != null) parts.push(p.price_variable ? 'Preis nach Gewicht' : `Ø ${fmtMoney(p.typical_price)}`);
+    const sub = [p.brand, p.package_size ? `${p.package_size} ${p.package_unit || ''}`.trim() : null].filter(Boolean).join(' · ');
+    return `<label class="plan-row">
+      <input type="checkbox" data-id="${p.product_id}" ${selected.has(p.product_id) ? 'checked' : ''}>
+      <div class="plan-row-main">
+        <div class="plan-row-title">${escHtml(p.name)} ${badge[p.status] || ''}</div>
+        <div class="plan-row-meta">${escHtml(parts.join(' · '))}${sub ? `<br>${escHtml(sub)}` : ''}</div>
+      </div>
+    </label>`;
+  }).join('');
+  el.querySelectorAll('input[type=checkbox]').forEach((cb) => cb.addEventListener('change', () => {
+    const ids = planSelected();
+    const id = Number(cb.dataset.id);
+    if (cb.checked) ids.add(id); else ids.delete(id);
+    planState.ids = [...ids];
+    savePlanState();
+    renderPlanShopping();
+  }));
+}
+
+function planItems() {
+  const selected = planSelected();
+  return planProducts.filter((p) => selected.has(p.product_id));
+}
+
+function renderPlanShopping() {
+  const el = document.getElementById('planShopping');
+  const items = planItems();
+  if (!items.length) {
+    el.innerHTML = '<p class="muted">Noch nichts ausgewählt. Hake unten die Artikel an, die du brauchst.</p>';
+    return;
+  }
+  el.innerHTML = items.map((p) => {
+    const qty = planQty(p);
+    const sub = [p.brand, p.typical_price != null && !p.price_variable ? `bisher ~${fmtMoney(p.typical_price)}` : null, p.usual_store ? `meist bei ${p.usual_store}` : null].filter(Boolean).join(' · ');
+    const links = p.price_variable
+      ? '<div class="muted" style="margin-top:6px;">Preis nach Gewicht – ein Preisvergleich ist hier nur eingeschränkt sinnvoll.</div>'
+      : `<div class="shop-links">${shopLinks(p).map(([label, href]) => `<a href="${href}" target="_blank" rel="noopener">${label}</a>`).join('')}</div>`;
+    return `<div class="shop-item">
+      <div class="shop-item-head">
+        <div class="shop-item-name">${escHtml(p.name)}<div class="muted" style="font-size:13px; font-weight:400;">${escHtml(sub)}</div></div>
+        ${qty == null
+          ? '<div class="shop-qty-label">nach<br>Gewicht</div>'
+          : `<input class="shop-qty" type="number" min="1" step="1" inputmode="numeric" value="${qty}" data-id="${p.product_id}" aria-label="Menge ${escHtml(p.name)}">`}
+      </div>
+      ${links}
+    </div>`;
+  }).join('');
+  el.querySelectorAll('input.shop-qty').forEach((inp) => inp.addEventListener('change', () => {
+    const v = Math.max(1, parseInt(inp.value, 10) || 1);
+    inp.value = v;
+    planState.qty[inp.dataset.id] = v;
+    savePlanState();
+  }));
+}
+
+function planAsText() {
+  const lines = planItems().map((p) => {
+    const qty = planQty(p);
+    const extra = [p.brand && !p.name.toLowerCase().includes(p.brand.toLowerCase()) ? p.brand : null, p.typical_price != null && !p.price_variable ? `bisher ~${fmtMoney(p.typical_price)}` : null].filter(Boolean).join(', ');
+    return `- ${qty != null ? qty + '× ' : ''}${p.name}${extra ? ` (${extra})` : ''}`;
+  });
+  return `Einkaufsliste ${new Date().toLocaleDateString('de-DE')}\n${lines.join('\n')}`;
+}
+
+document.getElementById('planShowInactive').addEventListener('change', renderPlanList);
+document.getElementById('btnPlanReset').addEventListener('click', () => {
+  planState.ids = dueIds();
+  savePlanState();
+  renderPlanList();
+  renderPlanShopping();
+  showToast('Auswahl auf Fälliges zurückgesetzt.', 'success');
+});
+document.getElementById('btnPlanCopy').addEventListener('click', async () => {
+  if (!planItems().length) { showToast('Die Liste ist noch leer.', 'danger'); return; }
+  try {
+    await navigator.clipboard.writeText(planAsText());
+    showToast('Einkaufsliste kopiert.', 'success');
+  } catch (e) {
+    showToast('Kopieren hat nicht geklappt – nutze „Als CSV laden".', 'danger');
+  }
+});
+document.getElementById('btnPlanCsv').addEventListener('click', () => {
+  const items = planItems();
+  if (!items.length) { showToast('Die Liste ist noch leer.', 'danger'); return; }
+  const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const num = (v) => (v == null ? '' : String(v).replace('.', ','));
+  const rows = [['Artikel', 'Marke', 'Menge', 'Packung', 'Bisheriger Preis (EUR)', 'Üblicher Markt', 'Suchbegriff']];
+  items.forEach((p) => rows.push([p.name, p.brand, p.price_variable ? 'nach Gewicht' : planQty(p), p.package_size ? `${p.package_size} ${p.package_unit || ''}`.trim() : '', num(p.typical_price), p.usual_store, searchQuery(p)]));
+  const csv = '﻿' + rows.map((r) => r.map(cell).join(';')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'einkaufsliste.csv';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
 
 // ---------- PWA service worker (app-shell caching) ----------
 if ('serviceWorker' in navigator) {

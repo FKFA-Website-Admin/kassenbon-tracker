@@ -391,12 +391,26 @@ function analyticsFilter(url, { includeStoreCategory = true } = {}) {
   return { conditions, binds };
 }
 
+// The vision model sometimes labels "SUMME", "Pfand" or "Leergut" lines as ordinary
+// products. Unambiguous names are corrected deterministically here so they don't end up
+// as "regularly bought products" in the Einkaufsplanung or in price comparisons.
+function correctItemType(name, total, given) {
+  const type = ITEM_TYPES.includes(given) ? given : "product";
+  if (type !== "product") return type;
+  const n = normalize(name);
+  if (/^(summe|gesamtsumme|zwischensumme|sub ?total|total|gesamt|zu zahlen)$/.test(n)) return "subtotal";
+  if (/^leergut/.test(n)) return "deposit_return";
+  if (/^pfand/.test(n)) return total != null && total < 0 ? "deposit_return" : "deposit";
+  if (/(rabatt|coupon|gutschein)/.test(n) && total != null && total < 0) return "discount";
+  return "product";
+}
+
 async function replaceItems(env, receiptId, items) {
   await env.DB.prepare(`DELETE FROM items WHERE receipt_id = ?`).bind(receiptId).run();
   const stmts = [];
   for (const it of items || []) {
     const cat = ITEM_CATEGORIES.includes(it.category) ? it.category : null;
-    const itemType = ITEM_TYPES.includes(it.item_type) ? it.item_type : "product";
+    const itemType = correctItemType(it.name, it.total_price, it.item_type);
     const normalizedName = normalize(it.name);
     const { size: packageSize, unit: packageUnit } = parsePackageSize(it.name);
     const productId = await findOrCreateProduct(env, normalizedName, it.canonical_name, it.brand, cat, packageSize, packageUnit);
@@ -932,6 +946,90 @@ export default {
             avg_receipt: r.receipt_count ? fromCents(r.total_cents) / r.receipt_count : null,
           })),
         });
+      }
+
+      // GET /api/planning — Einkaufsplanung: products bought on at least `min` distinct days,
+      // with their typical purchase interval (median gap between purchase days — robust against
+      // one long holiday gap), how long ago they were last bought, and a due-status derived from
+      // that. Products not bought for >3 intervals are "inaktiv" (probably switched brand/stopped).
+      if (method === "GET" && path === "/api/planning") {
+        const minPurchases = Math.max(2, parseInt(url.searchParams.get("min") || "3", 10));
+        const rows = await env.DB.prepare(
+          `SELECT i.product_id, p.canonical_name, p.brand, p.package_size, p.package_unit, p.category,
+                  r.purchase_date, s.name AS store_name, i.quantity, i.unit_price_cents, i.total_price_cents
+           FROM items i
+           JOIN receipts r ON r.id = i.receipt_id
+           JOIN stores s ON s.id = r.store_id
+           JOIN products p ON p.id = i.product_id
+           WHERE (i.item_type IS NULL OR i.item_type = 'product') AND r.purchase_date IS NOT NULL`
+        ).all();
+
+        const DAY = 86400000;
+        const toDay = (d) => Math.floor(Date.parse(d + "T00:00:00Z") / DAY);
+        const todayDay = Math.floor(Date.now() / DAY);
+        const median = (arr) => {
+          const a = [...arr].sort((x, y) => x - y);
+          const m = Math.floor(a.length / 2);
+          return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+        };
+        const mode = (arr) => {
+          const counts = new Map();
+          arr.forEach((v) => counts.set(v, (counts.get(v) || 0) + 1));
+          return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+        };
+
+        const byProduct = new Map();
+        for (const r of rows.results) {
+          if (!byProduct.has(r.product_id)) byProduct.set(r.product_id, []);
+          byProduct.get(r.product_id).push(r);
+        }
+
+        const STATUS_RANK = { ueberfaellig: 0, bald: 1, ok: 2, inaktiv: 3 };
+        const products = [];
+        for (const [productId, g] of byProduct) {
+          const dates = [...new Set(g.map((x) => x.purchase_date))].sort();
+          if (dates.length < minPurchases) continue;
+          const days = dates.map(toDay);
+          const gaps = days.slice(1).map((d, i) => d - days[i]).filter((x) => x > 0);
+          const interval = Math.max(1, median(gaps.length ? gaps : [1]));
+          const sinceLast = Math.max(0, todayDay - days[days.length - 1]);
+          const ratio = sinceLast / interval;
+          const status = ratio > 2.5 ? "inaktiv" : ratio >= 1.2 ? "ueberfaellig" : ratio >= 0.7 ? "bald" : "ok";
+
+          const prices = g
+            .map((x) => (x.unit_price_cents != null ? x.unit_price_cents : x.quantity > 0 ? x.total_price_cents / x.quantity : null))
+            .filter((v) => v != null && v > 0);
+          const mean = prices.length ? prices.reduce((a, b) => a + b, 0) / prices.length : 0;
+          const sd = prices.length ? Math.sqrt(prices.reduce((a, b) => a + (b - mean) ** 2, 0) / prices.length) : 0;
+          // A wide price spread for the "same" product means it's sold by weight (Obst/Gemüse),
+          // so comparing its price across shops isn't meaningful.
+          const priceVariable = prices.length >= 3 && mean > 0 && sd / mean > 0.35;
+
+          products.push({
+            product_id: productId,
+            name: g[0].canonical_name,
+            brand: g[0].brand,
+            package_size: g[0].package_size,
+            package_unit: g[0].package_unit,
+            category: g[0].category,
+            purchase_count: dates.length,
+            first_purchase: dates[0],
+            last_purchase: dates[dates.length - 1],
+            interval_days: Math.round(interval),
+            days_since_last: sinceLast,
+            status,
+            typical_quantity: mode(g.map((x) => x.quantity)) ?? 1,
+            typical_price: prices.length ? Math.round(median(prices)) / 100 : null,
+            price_variable: priceVariable,
+            usual_store: mode(g.map((x) => x.store_name)),
+            _ratio: ratio,
+          });
+        }
+        // Within a status, the most regularly bought items come first — they're the ones a
+        // missing item would actually be noticed for.
+        products.sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || b.purchase_count - a.purchase_count);
+        products.forEach((p) => delete p._ratio);
+        return json({ products });
       }
 
       // GET /api/products — Produktverwaltung list: every canonical product with purchase
