@@ -1013,6 +1013,7 @@ export default {
             package_unit: g[0].package_unit,
             category: g[0].category,
             purchase_count: dates.length,
+            purchases_12m: days.filter((d) => todayDay - d <= 365).length,
             first_purchase: dates[0],
             last_purchase: dates[dates.length - 1],
             interval_days: Math.round(interval),
