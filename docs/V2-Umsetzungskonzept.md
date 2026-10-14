@@ -139,21 +139,21 @@ Bio-Abweichung, Testalternative nicht als Ersparnis, veralteter Angebotspreis, u
 Menge, Pfand/Rabatt, Bon-Dubletten, 400 g vs. 500 g Paprika über €/kg. Die Rechenlogik
 wird als reine Funktionen gebaut, die sich ohne Datenbank testen lassen.
 
-## 6. Offene Entscheidungen
+## 6. Entscheidungen (14.10.2026)
 
-- **E1 – Märkte bereinigen:** Die Doppelungen (Abschnitt 1, Punkt 2) vor Lieferung 1 über das
-  vorhandene Zusammenführen bereinigen (Bons werden dem Hauptmarkt zugeordnet, die Dublette
-  bleibt als Weiterleitung) oder neue `markets`-Stammdaten einführen, ohne Bons anzufassen?
-  *Empfehlung:* Zusammenführen, nach deiner Sichtkontrolle der Liste.
-- **E2 – ALDI-Referenz:** ALDI Tangstedt hat 1 Bon. Soll ALDI Tangstedt (Eichkoppeltwiete 2)
-  der ALDI-Vergleichsmarkt sein und die übrigen ALDI-Filialen (Großhansdorf, Ahrensburg,
-  Hamburg) ausgenommen werden?
-- **E3 – Bio-Namensregel:** Neben „Bio Greno" auch „BIOE", „Bio" und „Alnatura" automatisch
-  als Bio **vorschlagen** (nie setzen)?
-- **E4 – Zugriffsschutz:** Cloudflare Access (z. B. Anmeldung per E-Mail-Code) vor
-  Lieferung 1 einrichten oder bewusst zurückstellen? Das bedeutet Eingriffe in die
-  Cloudflare-Einstellungen, die ich nicht ohne deine Zustimmung vornehme.
-- **E5 – Navigation:** Wird die bisherige Navigation bis Lieferung 4 unverändert gelassen
-  (so geplant), oder soll „Einkaufen" früher die Planung ersetzen?
-- **E6 – Veraltete Preise:** 60 Tage als Startwert für „Preis veraltet", Angebote separat
-  (nach Enddatum ungültig). Passt das?
+- **E1 – Märkte bereinigen: ja, umgesetzt.** Die Bons wurden dem Hauptmarkt zugeordnet, die
+  Dubletten bleiben als Weiterleitung bestehen (`merged_into_id`): EDEKA Colak
+  (212, 168, 213, 163, 169, 207, 240 → Nr. 16, jetzt 138 Bons), famila Ahrensburg
+  (165 → Nr. 90, jetzt 21 Bons), ALDI Großhansdorf (202 → Nr. 8, jetzt 3 Bons). Vorher/Nachher
+  geprüft: 221 Bons, 1.606 Positionen und Gesamtsumme 4.834,74 € unverändert.
+- **E2 – ALDI-Vergleichsmarkt: ALDI Ahrensburg**, Carl-Backhaus-Str. 44 (Markt-Nr. 180).
+  ALDI Tangstedt ist nicht Referenz. famila Ahrensburg (Nr. 90) ist der zweite Vergleichsmarkt.
+- **E3 – Bio-Namensregel: ja.** „Bio Greno", „Biogreno", „BIOE", „Bio" und „Alnatura" im
+  Namen führen zu einem **Vorschlag** `bio = ja` (Quelle `name`), nie zu einem stillen Setzen.
+- **E4 – Zugriffsschutz: zurückgestellt.** Das Risiko „URL = Zugriff" bleibt bewusst bestehen
+  und ist in der Doku (Teil 2, Datenschutz) vermerkt.
+- **E5 – Navigation: Variante A.** Die bisherige Navigation bleibt bis Lieferung 4.
+  Mengenpflege und Marktpreise kommen als Unterbereiche in den Tab „Produkte", die
+  Marktlisten in den Tab „Planung". Der Umbau auf Übersicht / Bon erfassen / Einkaufen /
+  Produkte & Preise / Mehr erfolgt einmalig in Lieferung 4.
+- **E6 – Veraltete Preise: ja**, Startwert 60 Tage, Angebote separat und nach Enddatum ungültig.
