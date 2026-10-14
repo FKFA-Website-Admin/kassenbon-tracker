@@ -167,4 +167,10 @@ wird als reine Funktionen gebaut, die sich ohne Datenbank testen lassen.
   sieben vorbelegte Gruppen. **Abweichung vom Konzept:** `products.merged_into_id` (Varianten per
   Weiterleitung zusammenführen) ist zurückgestellt, weil es Planung, Mengenpflege und Produktliste
   berührt; die Gruppen fangen Dubletten auf. Nachholen, wenn es im Alltag stört.
-- **Offen:** Lieferung 3 (optimierte Marktlisten), Lieferung 4 (dynamische Planung, Navigation).
+- **Lieferung 3: umgesetzt** (14.10.2026): Migration 0007 (Einstellungen), Optimierung auf Warenkorb-
+  und Besuchsebene mit Mindestersparnis, Ansichten „Wenige Marktbesuche" (Standard) und
+  „Maximale Ersparnis", Marktlisten je Markt (Planung → Marktlisten). Erste Ergebnisse zeigen
+  bewusst „Basismarkt reicht", weil erst 3 von 60 aktiven Stammprodukten eine bestätigte Menge
+  haben und für ALDI/famila noch keine Marktpreise vorliegen.
+- **Offen:** Lieferung 4 (dynamische Planung nach Fälligkeit, serverseitige Planungsauswahl,
+  neue Navigation).

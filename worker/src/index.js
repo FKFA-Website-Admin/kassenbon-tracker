@@ -1,5 +1,6 @@
 import { PACK_UNITS, normalizeUnit, parsePackFromName, weighedPack, basePrice, toBase, bioSuggestion, isStale, median as medianOf } from "./pack.js";
 import { APPROVALS, APPROVED, BASE_UNITS, evaluatePoint, bestValid, effectiveBio } from "./compare.js";
+import { optimize } from "./optimize.js";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -736,6 +737,247 @@ async function findPriceAlerts(env, receiptId, storeId) {
   }
   alerts.sort((a, b) => b.diff_amount - a.diff_amount);
   return alerts.slice(0, 5);
+}
+
+// ---------- V2 Lieferung 3: Einstellungen und Einkaufsoptimierung --------------------------
+const SETTING_DEFAULTS = { base_store_id: null, min_saving_per_visit: 5, max_markets: 3, cycle_days: 14, stale_days: 60 };
+const SETTING_RANGES = {
+  min_saving_per_visit: [0, 100],
+  max_markets: [1, 6],
+  cycle_days: [1, 90],
+  stale_days: [7, 365],
+};
+
+async function loadSettings(env) {
+  const rows = (await env.DB.prepare(`SELECT key, value FROM settings`).all()).results;
+  const s = { ...SETTING_DEFAULTS };
+  for (const r of rows) {
+    if (r.key === "base_store_id") s.base_store_id = parseInt(r.value, 10) || null;
+    else if (r.key in SETTING_RANGES) s[r.key] = parseFloat(r.value);
+  }
+  if (!s.base_store_id) {
+    // Standard: der Markt mit den meisten Bons.
+    const top = await env.DB.prepare(
+      `SELECT s.id FROM stores s JOIN receipts r ON r.store_id = s.id WHERE s.merged_into_id IS NULL GROUP BY s.id ORDER BY COUNT(*) DESC LIMIT 1`
+    ).first();
+    s.base_store_id = top ? top.id : null;
+  }
+  return s;
+}
+
+// Liefert je aktivem Stammprodukt die Preise je Markt (Euro für die typische Einkaufsmenge),
+// wählt Märkte per optimize() und baut daraus pro Markt eine nach Kategorien sortierte Liste.
+async function computeOptimization(env, mode) {
+  const settings = await loadSettings(env);
+  const now = new Date();
+  const planning = (await computePlanning(env, 3)).filter((p) => p.status !== "inaktiv");
+  const ids = planning.map((p) => p.product_id);
+  if (!ids.length || !settings.base_store_id) return { mode, settings, stores: [], others: [], totals: {}, uncertain: {} };
+  const ph = (arr) => arr.map(() => "?").join(",");
+
+  // Referenzmenge je Produkt: typische Einkaufsmenge in kg/l/Stück aus bestätigten Packungen.
+  const packRows = (
+    await env.DB.prepare(
+      `SELECT i.product_id, i.quantity, i.pack_qty, i.pack_unit, r.purchase_date
+       FROM items i JOIN receipts r ON r.id = i.receipt_id
+       WHERE i.product_id IN (${ph(ids)}) AND i.pack_status = 'bestaetigt' AND i.pack_qty > 0
+         AND (i.item_type IS NULL OR i.item_type = 'product') AND r.purchase_date IS NOT NULL
+       ORDER BY r.purchase_date DESC, i.id DESC`
+    )
+      .bind(...ids)
+      .all()
+  ).results;
+  const refs = new Map();
+  const cutoff = new Date(now.getTime() - 365 * 86400000).toISOString().slice(0, 10);
+  const byProd = new Map();
+  for (const r of packRows) {
+    if (!byProd.has(r.product_id)) byProd.set(r.product_id, []);
+    byProd.get(r.product_id).push(r);
+  }
+  for (const [pid, rows] of byProd) {
+    const weighed = (r) => !Number.isInteger(r.quantity);
+    const toAmount = (r) => (weighed(r) ? { amount: r.quantity, unit: "kg" } : (() => { const b = toBase(r.pack_qty, r.pack_unit); return b ? { amount: b.amount * r.quantity, unit: b.unit } : null; })());
+    const recent = rows.filter((r) => r.purchase_date >= cutoff);
+    const use = recent.length ? recent : rows;
+    const first = toAmount(use[0]);
+    if (!first) continue;
+    const amounts = use.map(toAmount).filter((a) => a && a.unit === first.unit).map((a) => a.amount);
+    refs.set(pid, { unit: first.unit, amount: medianOf(amounts), weighed: weighed(use[0]) });
+  }
+
+  // Gruppen: freigegebene Mitglieder je Basisprodukt.
+  const groups = (await env.DB.prepare(`SELECT id, name, base_unit, require_bio FROM product_groups WHERE active = 1`).all()).results;
+  const gById = new Map(groups.map((g) => [g.id, g]));
+  const members = (
+    await env.DB.prepare(
+      `SELECT m.group_id, m.product_id, m.approval, p.canonical_name, p.brand, p.bio_status
+       FROM product_group_members m JOIN products p ON p.id = m.product_id
+       WHERE m.approval IN ('identisch', 'gleichwertig_freigegeben')`
+    ).all()
+  ).results.filter((m) => gById.has(m.group_id));
+  const membersByGroup = new Map();
+  for (const m of members) {
+    if (!membersByGroup.has(m.group_id)) membersByGroup.set(m.group_id, []);
+    membersByGroup.get(m.group_id).push(m);
+  }
+  const groupsOfProduct = new Map();
+  for (const m of members) {
+    if (!groupsOfProduct.has(m.product_id)) groupsOfProduct.set(m.product_id, []);
+    groupsOfProduct.get(m.product_id).push(m.group_id);
+  }
+
+  const cand = new Set(ids);
+  for (const pid of ids) for (const gid of groupsOfProduct.get(pid) || []) for (const m of membersByGroup.get(gid)) cand.add(m.product_id);
+  const candIds = [...cand];
+  const info = new Map(
+    (await env.DB.prepare(`SELECT id, canonical_name, brand, category, bio_status FROM products WHERE id IN (${ph(candIds)})`).bind(...candIds).all()).results.map((r) => [r.id, r])
+  );
+  const points = await loadPricePoints(env, candIds);
+  const pointsByProduct = new Map();
+  for (const p of points) {
+    if (!pointsByProduct.has(p.product_id)) pointsByProduct.set(p.product_id, []);
+    pointsByProduct.get(p.product_id).push(p);
+  }
+
+  const items = [];
+  const detail = new Map();
+  for (const p of planning) {
+    const ref = refs.get(p.product_id);
+    const own = info.get(p.product_id);
+    const d = { p, ref, perStore: new Map(), own };
+    detail.set(p.product_id, d);
+    if (!ref || !(ref.amount > 0)) continue;
+    const ctxs = [{ pid: p.product_id, member: { approval: "identisch", bio_status: own.bio_status }, group: { base_unit: ref.unit, require_bio: 0 }, via: null }];
+    for (const gid of groupsOfProduct.get(p.product_id) || []) {
+      const g = gById.get(gid);
+      if (g.base_unit !== ref.unit) continue;
+      if (g.require_bio && effectiveBio(own.bio_status, own.canonical_name, own.brand) !== "ja") continue;
+      for (const m of membersByGroup.get(gid)) if (m.product_id !== p.product_id) ctxs.push({ pid: m.product_id, member: m, group: g, via: g.name });
+    }
+    for (const ctx of ctxs) {
+      const nm = info.get(ctx.pid);
+      for (const pt of pointsByProduct.get(ctx.pid) || []) {
+        if (pt.is_offer) continue; // Angebote gehören nicht in feste Listen
+        const ev = evaluatePoint({ ...pt, name: nm?.canonical_name, brand: nm?.brand }, ctx.member, ctx.group, now, settings.stale_days);
+        if (!ev.counts || ev.base_price == null) continue;
+        const cur = d.perStore.get(pt.store_id);
+        if (!cur || ev.base_price < cur.base_price) {
+          d.perStore.set(pt.store_id, { store_id: pt.store_id, base_price: ev.base_price, base_unit: ev.base_unit, price_eq: ev.base_price * ref.amount, point: pt, product_id: ctx.pid, variant_name: nm?.canonical_name, via_group: ctx.via });
+        }
+      }
+    }
+    const prices = {};
+    for (const [sid, v] of d.perStore) prices[sid] = v.price_eq;
+    items.push({ key: p.product_id, perCycle: (p.purchases_12m / 365) * settings.cycle_days, prices });
+  }
+
+  const params = { baseStoreId: settings.base_store_id, minSaving: settings.min_saving_per_visit, maxStores: settings.max_markets, mode };
+  const result = optimize({ items, ...params });
+
+  // Erklärung für nicht gewählte Märkte: Ersparnis, wenn sie allein dazukämen.
+  const allStores = new Set();
+  for (const it of items) for (const s of Object.keys(it.prices)) allStores.add(Number(s));
+  const storeIds = [...new Set([...allStores, settings.base_store_id])];
+  const storeNames = new Map(
+    (await env.DB.prepare(`SELECT id, name, address FROM stores WHERE id IN (${ph(storeIds)})`).bind(...storeIds).all()).results.map((r) => [r.id, r])
+  );
+  const others = [];
+  for (const sid of allStores) {
+    if (sid === settings.base_store_id || result.chosen.includes(sid)) continue;
+    // Ersparnis, wenn dieser Markt allein zum Basismarkt dazukäme (Preise auf {Basis, sid} beschränkt)
+    const reduced = items.map((it) => ({ ...it, prices: Object.fromEntries(Object.entries(it.prices).filter(([k]) => Number(k) === settings.base_store_id || Number(k) === sid)) }));
+    const r = optimize({ items: reduced, ...params, maxStores: 2, mode: "max_saving" });
+    others.push({ store_id: sid, name: storeNames.get(sid)?.name, saving_per_cycle: Math.round(r.totalSaving * 100) / 100, worth: r.totalSaving >= settings.min_saving_per_visit });
+  }
+  others.sort((a, b) => b.saving_per_cycle - a.saving_per_cycle);
+
+  // Listen je gewähltem Markt aufbauen.
+  const stores = result.chosen.map((sid) => ({
+    store_id: sid,
+    name: storeNames.get(sid)?.name,
+    address: storeNames.get(sid)?.address,
+    is_base: sid === settings.base_store_id,
+    items: [],
+    savings_per_cycle: 0,
+  }));
+  const storeById = new Map(stores.map((s) => [s.store_id, s]));
+  const uncertain = { no_quantity: 0, no_base_price: 0, stale_or_missing_everywhere: 0 };
+  for (const p of planning) {
+    const d = detail.get(p.product_id);
+    const a = result.assignment[p.product_id];
+    const notes = [];
+    let target = storeById.get(settings.base_store_id);
+    let line = null;
+    if (!d.ref) {
+      notes.push("Menge fehlt – nicht optimierbar");
+      uncertain.no_quantity++;
+    } else if (a) {
+      const baseEntry = d.perStore.get(settings.base_store_id);
+      if (!baseEntry) {
+        notes.push("Preis im Basismarkt unbekannt oder veraltet");
+        uncertain.no_base_price++;
+      }
+      const chosenEntry = d.perStore.get(a.store);
+      if (chosenEntry && storeById.has(a.store)) {
+        target = storeById.get(a.store);
+        line = chosenEntry;
+      } else if (baseEntry) {
+        line = baseEntry;
+      }
+      if (!line) uncertain.stale_or_missing_everywhere++;
+      if (line && line.via_group && line.product_id !== p.product_id) notes.push(`Alternative (freigegeben): ${line.variant_name}`);
+    }
+    // Ohne gültigen Preis: zuletzt bekannten Preis dieses Marktes nur ANZEIGEN (nie in die
+    // Ersparnis rechnen), damit die Liste nicht leer wirkt.
+    let pack = line ? line.point : null;
+    if (!pack) {
+      const fb = (pointsByProduct.get(p.product_id) || []).filter((x) => x.store_id === target.store_id).sort((x, y) => (y.observed_at > x.observed_at ? 1 : -1))[0];
+      if (fb) {
+        pack = fb;
+        notes.push(`Preis nicht mehr aktuell (zuletzt ${fb.observed_at.slice(8, 10)}.${fb.observed_at.slice(5, 7)}.${fb.observed_at.slice(0, 4)})`);
+      }
+    }
+    target.items.push({
+      product_id: p.product_id,
+      name: d.own.canonical_name,
+      brand: d.own.brand,
+      category: d.own.category,
+      quantity: d.ref && d.ref.weighed ? null : p.typical_quantity,
+      amount: d.ref ? Math.round(d.ref.amount * 1000) / 1000 : null,
+      amount_unit: d.ref ? d.ref.unit : null,
+      variant_name: line ? line.variant_name : null,
+      pack_qty: pack ? pack.pack_qty : null,
+      pack_unit: pack ? pack.pack_unit : null,
+      price: pack ? fromCents(pack.price_cents) : null,
+      base_price: line ? line.base_price : null,
+      base_unit: line ? line.base_unit : null,
+      price_date: pack ? pack.observed_at : null,
+      price_source: pack ? pack.source : null,
+      expected_price: line && d.ref ? Math.round(line.price_eq * 100) / 100 : null,
+      saving_per_cycle: a ? Math.round(a.saving * 100) / 100 : 0,
+      notes,
+    });
+    if (a && target.store_id === a.store) target.savings_per_cycle += a.saving;
+  }
+  for (const s of stores) {
+    s.savings_per_cycle = Math.round(s.savings_per_cycle * 100) / 100;
+    s.items.sort((x, y) => (x.category || "~").localeCompare(y.category || "~", "de") || x.name.localeCompare(y.name, "de"));
+  }
+  stores.sort((a, b) => Number(b.is_base) - Number(a.is_base) || b.savings_per_cycle - a.savings_per_cycle);
+  return {
+    mode,
+    settings,
+    base_store: { id: settings.base_store_id, name: storeNames.get(settings.base_store_id)?.name },
+    stores,
+    others: others.slice(0, 6),
+    totals: {
+      savings_per_cycle: Math.round(result.totalSaving * 100) / 100,
+      savings_per_year: Math.round(result.totalSaving * (365 / settings.cycle_days) * 100) / 100,
+      products: planning.length,
+      with_expected_price: items.filter((it) => Object.keys(it.prices).length).length,
+    },
+    uncertain,
+  };
 }
 
 // Stammartikel mit Kaufrhythmus und Fälligkeit (Grundlage für GET /api/planning und die
@@ -1779,6 +2021,39 @@ export default {
       if (gm && method === "DELETE") {
         await env.DB.prepare(`DELETE FROM product_group_members WHERE group_id = ? AND product_id = ?`).bind(gm[1], gm[2]).run();
         return new Response(null, { status: 204, headers: CORS });
+      }
+
+      // ---------- V2 Lieferung 3: Einstellungen und Einkaufsoptimierung -------------------
+      if (method === "GET" && path === "/api/settings") {
+        const stores = (
+          await env.DB.prepare(
+            `SELECT s.id, s.name, s.address, COUNT(r.id) AS n FROM stores s LEFT JOIN receipts r ON r.store_id = s.id
+             WHERE s.merged_into_id IS NULL AND s.category = 'Supermarkt' GROUP BY s.id ORDER BY n DESC LIMIT 40`
+          ).all()
+        ).results;
+        return json({ settings: await loadSettings(env), defaults: SETTING_DEFAULTS, stores });
+      }
+      if (method === "PUT" && path === "/api/settings") {
+        const body = await request.json();
+        const stmts = [];
+        for (const [key, [lo, hi]] of Object.entries(SETTING_RANGES)) {
+          if (!Object.prototype.hasOwnProperty.call(body, key)) continue;
+          const v = Number(body[key]);
+          if (!Number.isFinite(v) || v < lo || v > hi) return err(`${key} muss zwischen ${lo} und ${hi} liegen`, 400);
+          stmts.push(env.DB.prepare(`INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`).bind(key, String(v)));
+        }
+        if (Object.prototype.hasOwnProperty.call(body, "base_store_id")) {
+          const st = await env.DB.prepare(`SELECT id, merged_into_id FROM stores WHERE id = ?`).bind(parseInt(body.base_store_id, 10)).first();
+          if (!st) return err("Markt nicht gefunden", 404);
+          stmts.push(env.DB.prepare(`INSERT INTO settings (key, value) VALUES ('base_store_id', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`).bind(String(st.merged_into_id || st.id)));
+        }
+        if (stmts.length) await env.DB.batch(stmts);
+        return json({ settings: await loadSettings(env) });
+      }
+      // GET /api/optimize?mode=few_visits|max_saving — feste, nach Kategorien sortierte Marktlisten.
+      if (method === "GET" && path === "/api/optimize") {
+        const mode = url.searchParams.get("mode") === "max_saving" ? "max_saving" : "few_visits";
+        return json(await computeOptimization(env, mode));
       }
 
       // GET /api/products — Produktverwaltung list: every canonical product with purchase

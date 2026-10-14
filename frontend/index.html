@@ -662,6 +662,14 @@
     <h1>Einkaufsplanung</h1>
     <p class="subtitle">Deine Stammartikel aus den bisherigen Bons. Fälliges ist vorausgewählt.</p>
 
+    <div class="seg" id="planSeg">
+      <button type="button" data-view="select" class="active">Meine Auswahl</button>
+      <button type="button" data-view="markets">Marktlisten</button>
+    </div>
+
+    <div id="planView-markets" style="display:none;"><div id="marketBody"></div></div>
+
+    <div id="planView-select">
     <div class="card">
       <h3>Einkaufsliste</h3>
       <p class="card-hint">Aus deiner Auswahl unten. Die Suchlinks öffnen die Preissuche für den jeweiligen Artikel.</p>
@@ -678,6 +686,7 @@
       <div id="planList"></div>
       <label class="plan-toggle"><input type="checkbox" id="planShowInactive"><span id="planInactiveLabel">Auch länger nicht gekaufte anzeigen</span></label>
       <button type="button" class="text-btn" id="btnPlanReset" style="margin-top:6px;">Auswahl auf Fälliges zurücksetzen</button>
+    </div>
     </div>
   </section>
 
@@ -2687,6 +2696,181 @@ document.getElementById('btnPriceCsv').addEventListener('click', async () => {
     showToast(friendlyError('load', e), 'danger');
   }
 });
+
+// ---------- Planung: Umschalter und Marktlisten (V2 Lieferung 3) ----------
+function setPlanView(view) {
+  document.querySelectorAll('#planSeg button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+  ['select', 'markets'].forEach((v) => {
+    document.getElementById('planView-' + v).style.display = v === view ? 'block' : 'none';
+  });
+  if (view === 'markets') loadMarketLists();
+}
+document.querySelectorAll('#planSeg button').forEach((b) => b.addEventListener('click', () => setPlanView(b.dataset.view)));
+
+const MARKET_CHECK_KEY = 'bonreader.marketlist.checked.v1';
+function loadMarketChecks() {
+  try { return JSON.parse(localStorage.getItem(MARKET_CHECK_KEY) || '{}'); } catch (_) { return {}; }
+}
+function saveMarketChecks(o) {
+  try { localStorage.setItem(MARKET_CHECK_KEY, JSON.stringify(o)); } catch (_) {}
+}
+let marketData = null;
+let marketMode = 'few_visits';
+
+async function loadMarketLists() {
+  const body = document.getElementById('marketBody');
+  body.innerHTML = SPINNER_HTML;
+  try {
+    const [opt, set] = await Promise.all([apiGet('/api/optimize?mode=' + marketMode), apiGet('/api/settings')]);
+    marketData = { opt, set };
+    renderMarketLists();
+  } catch (e) {
+    body.innerHTML = notice('warning', friendlyError('load', e));
+  }
+}
+
+function marketItemLine(it) {
+  const qty = it.quantity != null ? `${it.quantity}×` : it.amount ? `ca. ${String(it.amount).replace('.', ',')} ${it.amount_unit}` : '';
+  const pack = fmtPackTxt(it.pack_qty, it.pack_unit);
+  const price = it.price != null ? `${fmtMoney(it.price)}${pack ? ' / ' + pack : ''}${it.base_price != null ? ` (${fmtMoney(it.base_price)}/${it.base_unit})` : ''}` : 'Preis unbekannt';
+  return { qty, price };
+}
+
+function marketListText(s) {
+  const lines = [`${s.name}${s.is_base ? ' (Basismarkt)' : ''}`];
+  let cat = null;
+  s.items.forEach((it) => {
+    const c = it.category || 'Sonstiges';
+    if (c !== cat) { lines.push('', c + ':'); cat = c; }
+    const l = marketItemLine(it);
+    lines.push(`[ ] ${it.name}${l.qty ? ' – ' + l.qty : ''}${it.variant_name && it.variant_name !== it.name ? ` (${it.variant_name})` : ''}`);
+  });
+  return lines.join('\n');
+}
+
+function renderMarketLists() {
+  const { opt, set } = marketData;
+  const body = document.getElementById('marketBody');
+  const st = set.settings;
+  const checks = loadMarketChecks();
+  const extra = opt.stores.filter((s) => !s.is_base);
+  const sum = extra.length
+    ? `<p style="margin:8px 0 0;"><strong>${fmtMoney(opt.totals.savings_per_cycle)}</strong> geschätzte Ersparnis je Einkauf (alle ${st.cycle_days} Tage), rund <strong>${fmtMoney(opt.totals.savings_per_year)}</strong> im Jahr – mit ${extra.length} zusätzlichem ${extra.length === 1 ? 'Markt' : 'Märkten'}.</p>`
+    : `<p style="margin:8px 0 0;">Aktuell lohnt sich <strong>kein zusätzlicher Markt</strong>: Alles im Basismarkt zu kaufen ist die empfohlene Variante.</p>`;
+  const others = opt.others.length
+    ? `<ul style="margin:8px 0 0; padding-left:18px; font-size:13px; color:var(--text-secondary);">${opt.others.map((o) => `<li>${escHtml(o.name || 'Markt')}: ${fmtMoney(o.saving_per_cycle)} Ersparnis je Einkauf${o.worth ? '' : ` – unter der Schwelle von ${fmtMoney(st.min_saving_per_visit)}`}</li>`).join('')}</ul>`
+    : '';
+  const u = opt.uncertain || {};
+  const uncertainTxt = [
+    u.no_quantity ? `${u.no_quantity} Produkte ohne bestätigte Menge` : null,
+    u.no_base_price ? `${u.no_base_price} ohne aktuellen Preis im Basismarkt` : null,
+  ].filter(Boolean).join(', ');
+
+  body.innerHTML = `
+    <div class="card">
+      <h3>Marktlisten</h3>
+      <p class="card-hint">Feste Listen je Markt für deine aktiven Stammprodukte. Ein zusätzlicher Markt wird nur empfohlen, wenn sich der Besuch für den ganzen Warenkorb lohnt – nicht für einzelne Schnäppchen. Es werden nur frische Preise mit bestätigter Menge, passendem Bio-Status und freigegebene Alternativen gerechnet.</p>
+      <div class="seg" id="marketModeSeg" style="margin-top:10px;">
+        <button type="button" data-mode="few_visits" class="${marketMode === 'few_visits' ? 'active' : ''}">Wenige Marktbesuche</button>
+        <button type="button" data-mode="max_saving" class="${marketMode === 'max_saving' ? 'active' : ''}">Maximale Ersparnis</button>
+      </div>
+      ${sum}${others}
+      ${uncertainTxt ? `<p class="card-hint" style="margin-top:8px;">Unsicher: ${uncertainTxt}. Mehr Mengen (Tab Produkte → Mengen) und Marktpreise machen die Empfehlung genauer – es werden keine Preise geschätzt.</p>` : ''}
+      <details style="margin-top:10px;">
+        <summary style="cursor:pointer; font-weight:600; color:var(--accent);">Einstellungen</summary>
+        <label class="field-label">Basismarkt</label>
+        <select id="setBase">${set.stores.map((s) => `<option value="${s.id}" ${s.id === st.base_store_id ? 'selected' : ''}>${escHtml(s.name)} · ${escHtml((s.address || '').slice(0, 30))}</option>`).join('')}</select>
+        <div class="flex">
+          <div><label class="field-label">Mindestersparnis je Zusatzmarkt (€)</label><input id="setMin" type="number" step="0.5" min="0" inputmode="decimal" value="${st.min_saving_per_visit}"></div>
+          <div><label class="field-label">Max. Märkte (inkl. Basis)</label><input id="setMax" type="number" step="1" min="1" max="6" inputmode="numeric" value="${st.max_markets}"></div>
+        </div>
+        <div class="flex">
+          <div><label class="field-label">Einkaufsrhythmus (Tage)</label><input id="setCycle" type="number" step="1" min="1" max="90" inputmode="numeric" value="${st.cycle_days}"></div>
+          <div><label class="field-label">Preise gelten (Tage)</label><input id="setStale" type="number" step="1" min="7" max="365" inputmode="numeric" value="${st.stale_days}"></div>
+        </div>
+        <button type="button" class="secondary" id="btnSaveSettings" style="margin-top:10px;">Einstellungen speichern</button>
+      </details>
+    </div>
+    ${opt.stores.map((s) => {
+      let cat = null;
+      const rows = s.items.map((it) => {
+        const c = it.category || 'Ohne Kategorie';
+        const head = c !== cat ? `<div class="v2-cat">${escHtml(c)}</div>` : '';
+        cat = c;
+        const l = marketItemLine(it);
+        const key = `${s.store_id}:${it.product_id}`;
+        return `${head}<label class="plan-row" style="padding:10px 0;">
+          <input type="checkbox" data-key="${key}" ${checks[key] ? 'checked' : ''}>
+          <div class="plan-row-main">
+            <div class="plan-row-title">${escHtml(it.name)}${l.qty ? ` <span class="badge badge-muted">${escHtml(l.qty)}</span>` : ''}${it.saving_per_cycle > 0 ? ` <span class="badge badge-ok">spart ${fmtMoney(it.saving_per_cycle)}</span>` : ''}</div>
+            <div class="plan-row-meta">${escHtml(l.price)}${it.variant_name && it.variant_name !== it.name ? `<br>${escHtml(it.variant_name)}` : ''}${it.notes.length ? `<br><span style="color:var(--warning);">${escHtml(it.notes.join(' · '))}</span>` : ''}</div>
+          </div>
+        </label>`;
+      }).join('');
+      return `<div class="card" data-store="${s.store_id}">
+        <h3>${escHtml(s.name || 'Markt')} ${s.is_base ? '<span class="badge badge-accent">Basismarkt</span>' : ''}</h3>
+        <p class="card-hint">${s.items.length} Produkte${s.is_base ? '' : ` · geschätzte Ersparnis ${fmtMoney(s.savings_per_cycle)} je Einkauf`}${!s.is_base ? ` – ${s.items.length} Artikel hier statt im Basismarkt` : ''}</p>
+        <details ${!s.is_base || s.items.length <= 20 ? 'open' : ''}><summary style="cursor:pointer; font-weight:600; color:var(--accent);">Liste ${s.is_base && s.items.length > 20 ? 'anzeigen' : ''}</summary>${rows}</details>
+        <div class="flex" style="margin-top:12px;">
+          <button type="button" class="secondary ml-copy">Liste kopieren</button>
+          <button type="button" class="secondary ml-csv">Als CSV laden</button>
+        </div>
+        <button type="button" class="text-btn ml-reset" style="margin-top:6px;">Haken zurücksetzen</button>
+      </div>`;
+    }).join('')}`;
+
+  document.getElementById('marketModeSeg').querySelectorAll('button').forEach((b) =>
+    b.addEventListener('click', () => { marketMode = b.dataset.mode; loadMarketLists(); })
+  );
+  document.getElementById('btnSaveSettings').addEventListener('click', async () => {
+    try {
+      await apiSend('PUT', '/api/settings', {
+        base_store_id: parseInt(document.getElementById('setBase').value, 10),
+        min_saving_per_visit: parseFloat(document.getElementById('setMin').value),
+        max_markets: parseInt(document.getElementById('setMax').value, 10),
+        cycle_days: parseInt(document.getElementById('setCycle').value, 10),
+        stale_days: parseInt(document.getElementById('setStale').value, 10),
+      });
+      showToast('Einstellungen gespeichert.', 'success');
+      loadMarketLists();
+    } catch (e) {
+      showToast(String(e.message || e), 'danger');
+    }
+  });
+  body.querySelectorAll('input[data-key]').forEach((cb) =>
+    cb.addEventListener('change', () => {
+      const o = loadMarketChecks();
+      if (cb.checked) o[cb.dataset.key] = 1; else delete o[cb.dataset.key];
+      saveMarketChecks(o);
+    })
+  );
+  body.querySelectorAll('.card[data-store]').forEach((card) => {
+    const s = opt.stores.find((x) => String(x.store_id) === card.dataset.store);
+    card.querySelector('.ml-copy').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(marketListText(s)); showToast('Liste kopiert.', 'success'); }
+      catch (_) { showToast('Kopieren nicht möglich.', 'danger'); }
+    });
+    card.querySelector('.ml-csv').addEventListener('click', () => {
+      const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const rows = [['Kategorie', 'Produkt', 'Marke', 'Menge', 'Preis (EUR)', 'Packung', 'Grundpreis (EUR)', 'Grundpreis je', 'Hinweis']];
+      s.items.forEach((it) => {
+        const l = marketItemLine(it);
+        rows.push([it.category, it.variant_name || it.name, it.brand, l.qty, it.price != null ? String(it.price).replace('.', ',') : '', fmtPackTxt(it.pack_qty, it.pack_unit), it.base_price != null ? String(it.base_price).replace('.', ',') : '', it.base_unit, it.notes.join(' · ')]);
+      });
+      const csv = '﻿' + rows.map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n';
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      a.download = 'einkaufsliste_' + (s.name || 'markt').replace(/[^a-z0-9]+/gi, '_').toLowerCase() + '.csv';
+      document.body.appendChild(a); a.click(); a.remove();
+    });
+    card.querySelector('.ml-reset').addEventListener('click', () => {
+      const o = loadMarketChecks();
+      Object.keys(o).filter((k) => k.startsWith(s.store_id + ':')).forEach((k) => delete o[k]);
+      saveMarketChecks(o);
+      card.querySelectorAll('input[data-key]').forEach((cb) => { cb.checked = false; });
+    });
+  });
+}
 
 // ---------- Einkaufsplanung ----------
 const PLAN_KEY = 'bonreader.plan.v1';

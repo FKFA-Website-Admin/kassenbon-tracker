@@ -376,7 +376,42 @@ bestätigter Menge (Grundpreis), derselben Variante oder freigegebenen Gruppenmi
 Bio-Pflicht nur mit Bio und nur mit frischen Preisen. Bei unbekannter Menge, Bio-Abweichung
 oder ungetesteten Alternativen erscheint kein Hinweis.
 
+### Planung-Tab: Marktlisten (optimiert)
+
+**Ziel**: Mit möglichst wenigen Marktbesuchen möglichst viel sparen — nicht einzelnen
+Schnäppchen hinterherfahren. Die App prüft, ob sich ein zusätzlicher Markt für den **ganzen
+Warenkorb** lohnt.
+
+**So wird gerechnet**: Grundlage sind deine aktiven Stammprodukte, ihre Kaufhäufigkeit in den
+letzten 12 Monaten und ihre typische Einkaufsmenge. Der **Basismarkt** (Standard: der Markt mit
+den meisten Bons, einstellbar) ist die Referenz. Für jeden anderen Markt wird der Preis für
+dieselbe Menge verglichen — mit dem Produkt selbst oder einer **freigegebenen** Alternative aus
+einer Vergleichsgruppe, nur mit bestätigter Menge, passendem Bio-Status und frischem Preis
+(Standard: nicht älter als 60 Tage; Angebote zählen für feste Listen nicht). Ein zusätzlicher
+Markt kommt nur dann auf die Liste, wenn die Ersparnis je Einkauf die **Mindestersparnis**
+(Standard 5 €) erreicht; die Ersparnis bezieht sich auf einen Einkaufsrhythmus von 14 Tagen.
+Fehlt ein Preis, wird **nichts geschätzt**: Der Artikel bleibt im Basismarkt, mit Hinweis
+(„Menge fehlt", „Preis im Basismarkt unbekannt oder veraltet").
+
+**Ansichten**: *Wenige Marktbesuche* (Standard: zusätzlicher Markt erst ab Mindestersparnis)
+und *Maximale Ersparnis* (jeder Markt mit positivem Vorteil bis zur maximalen Marktzahl). Oben
+steht die Zusammenfassung („X € Ersparnis je Einkauf, rund Y € im Jahr") und für nicht
+gewählte Märkte, wie viel sie bringen würden und dass sie unter der Schwelle liegen.
+
+**Listen**: Pro gewähltem Markt eine nach Kategorien sortierte Liste mit Menge, Preis,
+Packung und Grundpreis; Haken zum Abhaken im Markt (bleiben auf dem Gerät gespeichert), „Liste
+kopieren" und „Als CSV laden". Unter **Einstellungen** änderst du Basismarkt, Mindestersparnis,
+maximale Marktzahl, Einkaufsrhythmus und die Gültigkeitsdauer von Preisen.
+
+**Wichtig**: Die Empfehlung ist nur so gut wie die Datenlage. Solange viele Produkte keine
+bestätigte Menge haben und Vergleichsmärkte (z. B. ALDI Ahrensburg) keine aktuellen Preise,
+lautet das ehrliche Ergebnis „Basismarkt reicht". Mengen (Tab Produkte → Mengen) und
+Marktpreise (Tab Produkte → Preise) verbessern das.
+
 ### Planung-Tab: Einkaufsplanung
+
+Im Tab „Planung" wechselst du oben zwischen **Meine Auswahl** (Einkaufsliste und Stammartikel,
+siehe unten) und **Marktlisten** (siehe nächster Abschnitt).
 
 **Ziel**: Aus deinen bisherigen Bons eine Einkaufsliste ableiten — mit den Artikeln,
 die du regelmäßig kaufst und die jetzt wahrscheinlich wieder fällig sind — und
@@ -524,6 +559,8 @@ der sich gezielt nach günstigeren Bezugsquellen suchen lässt.
   vervollständigen", Bio-Status je Produktvariante (mit Namensvorschlag)
 - Vergleichsgruppen mit Freigabe je Variante, Bio-Pflicht und Grundpreisvergleich (€/kg, €/l,
   €/Stück); Preis-Hinweis nutzt dieselbe Logik
+- Optimierte Marktlisten: Warenkorbvergleich über mehrere Märkte mit Mindestersparnis je
+  Zusatzbesuch, Ansichten „Wenige Marktbesuche" / „Maximale Ersparnis", Listen zum Abhaken
 - Manuell erfasste Marktpreise ohne Bon (mit Verlauf, Angebot, Eigenmarken-Alternativen)
   und CSV-Export aller Preise mit Grundpreis
 - Installierbar als App (PWA) auf dem Smartphone
@@ -534,8 +571,8 @@ der sich gezielt nach günstigeren Bezugsquellen suchen lässt.
 Datenkategorisierung, das Auswertungs-Dashboard, Markt- und Produktverwaltung, der
 Preis-Hinweis beim Speichern, die Einkaufsplanung sowie (V2, Lieferung 1) Packungsmengen,
 Mengen-Nachpflege und manuelle Marktpreise, (Lieferung 2) Vergleichsgruppen mit Bio- und
-Freigaberegeln. Die weiteren V2-Schritte (optimierte Marktlisten, dynamische Einkaufsplanung,
-neue Navigation) sind in `docs/V2-Umsetzungskonzept.md` geplant.
+Freigaberegeln, (Lieferung 3) optimierte Marktlisten. Die weiteren V2-Schritte (dynamische
+Einkaufsplanung, neue Navigation) sind in `docs/V2-Umsetzungskonzept.md` geplant.
 
 **Bewusst zurückgestellt** (Datenbasis noch zu gering oder geringere Priorität):
 
@@ -660,6 +697,13 @@ mehreren Gruppen sein; die Freigabe gilt je Gruppe. Die Bewertung eines Preispun
 Einheit passt → Bio-Pflicht → Freigabe → Frische. Nur Status „vergleichbar" zählt für den besten
 Preis. Das Zusammenführen doppelter Produktvarianten per Weiterleitung ist noch nicht umgesetzt;
 Gruppen fangen Dubletten vorerst auf.
+
+**Einstellungen (Migration 0007):** `settings` (Schlüssel/Wert): `base_store_id`,
+`min_saving_per_visit`, `max_markets`, `cycle_days`, `stale_days`; fehlende Schlüssel nehmen
+Standardwerte. Die Optimierung (`worker/src/optimize.js`, reine Funktion mit Tests) wählt Märkte
+greedy nach dem größten Zusatznutzen für den gesamten Warenkorb, ergänzt nur oberhalb der
+Mindestersparnis und räumt Märkte wieder ab, deren Artikel ein anderer günstiger abdeckt.
+Preise werden nie ergänzt oder geschätzt.
 
 **Marktkategorien** (`stores.category`, im Code `STORE_CATEGORIES`): Supermarkt,
 Bäckerei, Restaurant, Café, Baumarkt, Drogerie, Tankstelle, Sonstiges. Die Liste
@@ -786,6 +830,8 @@ guten Namen nicht auf „esn designer bar" zurückstufen.
 | POST | `/api/quantities/backfill` | Einmalige Nachrüstung der Altdaten (`dry_run` = Standard) |
 | GET | `/api/prices/market-list?store_id=` | Erfassungsliste eines Marktes mit letztem Preis (Bon oder manuell) |
 | POST | `/api/prices` | Marktpreis erfassen (hängt an, überschreibt nie) |
+| GET | `/api/optimize?mode=few_visits\|max_saving` | Optimierte Marktlisten mit Ersparnis, Begründung und Unsicherheiten |
+| GET / PUT | `/api/settings` | Einstellungen der Optimierung (Basismarkt, Mindestersparnis, Märkte, Rhythmus, Preisalter) |
 | GET / POST | `/api/groups` | Vergleichsgruppen auflisten (mit bestem gültigem Grundpreis) / anlegen |
 | PUT | `/api/groups/:id` | Gruppe ändern (Name, Einheit, Bio-Pflicht, ausblenden) |
 | GET | `/api/groups/:id/compare` | Varianten mit Preispunkten, Grundpreis und Status |
@@ -919,7 +965,8 @@ Kassenbon-Tracker/
 │   ├── 0003_store_merge.sql
 │   ├── 0004_product_chain_extensions.sql
 │   ├── 0005_quantities_prices.sql
-│   └── 0006_product_groups.sql
+│   ├── 0006_product_groups.sql
+│   └── 0007_settings.sql
 ├── worker/src/index.js     Die gesamte API (Routing + Logik)
 ├── frontend/
 │   ├── index.html           Die gesamte App-Oberfläche
@@ -1041,7 +1088,7 @@ Wiederherstellungstest ohne Eingriff in die echte Datenbank: die SQL-Datei in ei
 SQLite-Datei laden (z. B. mit `sqlite3` oder Python `executescript`) und Zeilenzahlen sowie
 Summen vergleichen; das gleiche Verfahren eignet sich, um neue Migrationen vorab zu testen.
 `npm test` führt die Tests der Rechenlogik aus (`worker/test/pack.test.js` und
-`worker/test/compare.test.js`).
+`worker/test/compare.test.js`, `worker/test/optimize.test.js`).
 
 ## Bekannte Betriebseigenheiten
 
