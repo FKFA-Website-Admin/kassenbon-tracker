@@ -1,3 +1,5 @@
+import { PACK_UNITS, normalizeUnit, parsePackFromName, weighedPack, basePrice, bioSuggestion, isStale, median as medianOf } from "./pack.js";
+
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
@@ -80,11 +82,9 @@ const ITEM_TYPES = ["product", "discount", "coupon", "deposit", "deposit_return"
 // e.g. "Vollmilch 1L" or "Käse 500G". Deliberately simple/deterministic rather than guessed by
 // a model: a made-up package size would be worse than none, since it would silently corrupt any
 // Grundpreis (price-per-unit) comparison built on top of it later.
-const PACKAGE_SIZE_RE = /(\d+(?:[.,]\d+)?)\s*(ml|l|kg|g)\b/i;
 function parsePackageSize(name) {
-  const m = (name || "").match(PACKAGE_SIZE_RE);
-  if (!m) return { size: null, unit: null };
-  return { size: parseFloat(m[1].replace(",", ".")), unit: m[2].toLowerCase() };
+  const p = parsePackFromName(name);
+  return p ? { size: p.qty, unit: p.unit } : { size: null, unit: null };
 }
 
 const EXTRACTION_EXAMPLE = JSON.stringify({
@@ -276,13 +276,17 @@ async function findOrCreateProduct(env, normalizedName, canonicalName, brand, ca
   if (!normalizedName) return null;
   const trimmed = canonicalName && canonicalName.trim() ? canonicalName.trim() : null;
   const meaningfulCanonical = trimmed && trimmed.toLowerCase() !== normalizedName ? trimmed : null;
+  // package_source follows the size: it is only set when this call is the one that fills a
+  // previously empty package_size (SQLite evaluates all SET expressions against the old row).
   const row = await env.DB.prepare(
-    `INSERT INTO products (normalized_name, canonical_name, brand, category, package_size, package_unit)
-     VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO products (normalized_name, canonical_name, brand, category, package_size, package_unit, package_source)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(normalized_name) DO UPDATE SET
        canonical_name = COALESCE(?, products.canonical_name),
        brand = COALESCE(products.brand, excluded.brand),
        category = COALESCE(products.category, excluded.category),
+       package_source = CASE WHEN products.package_size IS NULL AND excluded.package_size IS NOT NULL
+                             THEN excluded.package_source ELSE products.package_source END,
        package_size = COALESCE(products.package_size, excluded.package_size),
        package_unit = COALESCE(products.package_unit, excluded.package_unit)
      RETURNING id`
@@ -294,6 +298,7 @@ async function findOrCreateProduct(env, normalizedName, canonicalName, brand, ca
       category || null,
       packageSize,
       packageUnit,
+      packageSize != null ? "bontext" : null,
       meaningfulCanonical
     )
     .first();
@@ -314,6 +319,7 @@ async function loadReceipt(env, id) {
 
   const items = await env.DB.prepare(
     `SELECT i.id, i.name, i.quantity, i.unit_price_cents, i.total_price_cents, i.category, i.item_type,
+            i.pack_qty, i.pack_unit, i.pack_source, i.pack_status,
             p.canonical_name, p.brand, p.package_size, p.package_unit
      FROM items i LEFT JOIN products p ON p.id = i.product_id
      WHERE i.receipt_id = ? ORDER BY i.id`
@@ -348,6 +354,10 @@ async function loadReceipt(env, id) {
       brand: it.brand,
       package_size: it.package_size,
       package_unit: it.package_unit,
+      pack_qty: it.pack_qty,
+      pack_unit: it.pack_unit,
+      pack_source: it.pack_source,
+      pack_status: it.pack_status,
     })),
   };
 }
@@ -405,7 +415,64 @@ function correctItemType(name, total, given) {
   return "product";
 }
 
+const PACK_SOURCES = ["bontext", "produktstamm", "manuell", "verifiziert"];
+const PACK_STATUSES = ["offen", "vorgeschlagen", "bestaetigt"];
+const NO_PACK = { qty: null, unit: null, source: null, status: "offen" };
+
+// Packungsmenge vorschlagen — nie raten: (1) eindeutig aus dem Artikeltext, (2) lose Ware aus
+// der Waagenmenge, (3) bekannte Standardpackung der Produktvariante. Nur (3) mit vom Nutzer
+// bestätigter Standardpackung gilt direkt als bestätigt, sonst bleibt es ein Vorschlag.
+async function suggestPack(env, name, quantity, productId) {
+  const fromName = parsePackFromName(name);
+  // "St." kann auch "Stern" heißen (z. B. "Metaxa 5 St.") → Stückangaben nur als Vorschlag.
+  if (fromName) return { qty: fromName.qty, unit: fromName.unit, source: "bontext", status: fromName.unit === "Stück" ? "vorgeschlagen" : "bestaetigt" };
+  const w = weighedPack(quantity);
+  if (w) return { qty: w.qty, unit: w.unit, source: "bontext", status: w.status };
+  if (productId) {
+    const p = await env.DB.prepare(`SELECT package_size, package_unit, package_source FROM products WHERE id = ?`)
+      .bind(productId)
+      .first();
+    const unit = p ? normalizeUnit(p.package_unit) : null;
+    if (p && p.package_size > 0 && unit) {
+      const confirmed = p.package_source === "manuell" || p.package_source === "verifiziert";
+      return { qty: p.package_size, unit, source: "produktstamm", status: confirmed ? "bestaetigt" : "vorgeschlagen" };
+    }
+  }
+  return NO_PACK;
+}
+
+// Explizit mitgeschickte pack_*-Felder gelten (null = bewusst offen). Fehlen sie ganz — älterer
+// Frontend-Stand oder der Bearbeiten-Dialog —, bleibt die bisherige Angabe der Position
+// erhalten, sonst wird neu vorgeschlagen.
+async function resolvePack(env, it, normalizedName, productId, prevByName) {
+  if (it.pack_qty !== undefined || it.pack_unit !== undefined) {
+    const unit = normalizeUnit(it.pack_unit);
+    const qty = Number(it.pack_qty);
+    if (unit && qty > 0) {
+      return {
+        qty,
+        unit,
+        source: PACK_SOURCES.includes(it.pack_source) ? it.pack_source : "manuell",
+        status: PACK_STATUSES.includes(it.pack_status) ? it.pack_status : "bestaetigt",
+      };
+    }
+    return NO_PACK;
+  }
+  const prev = prevByName.get(normalizedName);
+  if (prev) return { qty: prev.pack_qty, unit: prev.pack_unit, source: prev.pack_source, status: prev.pack_status || "offen" };
+  return suggestPack(env, it.name, it.quantity, productId);
+}
+
 async function replaceItems(env, receiptId, items) {
+  const prev = await env.DB.prepare(
+    `SELECT normalized_name, pack_qty, pack_unit, pack_source, pack_status FROM items
+     WHERE receipt_id = ? AND pack_qty IS NOT NULL`
+  )
+    .bind(receiptId)
+    .all();
+  const prevByName = new Map();
+  for (const r of prev.results) if (!prevByName.has(r.normalized_name)) prevByName.set(r.normalized_name, r);
+
   await env.DB.prepare(`DELETE FROM items WHERE receipt_id = ?`).bind(receiptId).run();
   const stmts = [];
   for (const it of items || []) {
@@ -414,10 +481,12 @@ async function replaceItems(env, receiptId, items) {
     const normalizedName = normalize(it.name);
     const { size: packageSize, unit: packageUnit } = parsePackageSize(it.name);
     const productId = await findOrCreateProduct(env, normalizedName, it.canonical_name, it.brand, cat, packageSize, packageUnit);
+    const pack = itemType === "product" ? await resolvePack(env, it, normalizedName, productId, prevByName) : null;
     stmts.push(
       env.DB.prepare(
-        `INSERT INTO items (receipt_id, name, normalized_name, quantity, unit_price_cents, total_price_cents, category, item_type, product_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO items (receipt_id, name, normalized_name, quantity, unit_price_cents, total_price_cents, category, item_type, product_id,
+                            pack_qty, pack_unit, pack_source, pack_status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).bind(
         receiptId,
         it.name,
@@ -427,7 +496,11 @@ async function replaceItems(env, receiptId, items) {
         toCents(it.total_price),
         cat,
         itemType,
-        productId
+        productId,
+        pack ? pack.qty : null,
+        pack ? pack.unit : null,
+        pack ? pack.source : null,
+        pack ? pack.status : null
       )
     );
   }
@@ -500,6 +573,88 @@ async function findPriceAlerts(env, receiptId, storeId) {
   return alerts.slice(0, 5);
 }
 
+// Stammartikel mit Kaufrhythmus und Fälligkeit (Grundlage für GET /api/planning und die
+// Auswahl "aktive Stammprodukte" bei Mengenpflege und Marktpreisen).
+async function computePlanning(env, minPurchases) {
+  const rows = await env.DB.prepare(
+    `SELECT i.product_id, p.canonical_name, p.brand, p.package_size, p.package_unit, p.category,
+            r.purchase_date, s.name AS store_name, i.quantity, i.unit_price_cents, i.total_price_cents
+     FROM items i
+     JOIN receipts r ON r.id = i.receipt_id
+     JOIN stores s ON s.id = r.store_id
+     JOIN products p ON p.id = i.product_id
+     WHERE (i.item_type IS NULL OR i.item_type = 'product') AND r.purchase_date IS NOT NULL`
+  ).all();
+
+  const DAY = 86400000;
+  const toDay = (d) => Math.floor(Date.parse(d + "T00:00:00Z") / DAY);
+  const todayDay = Math.floor(Date.now() / DAY);
+  const median = (arr) => {
+    const a = [...arr].sort((x, y) => x - y);
+    const m = Math.floor(a.length / 2);
+    return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+  };
+  const mode = (arr) => {
+    const counts = new Map();
+    arr.forEach((v) => counts.set(v, (counts.get(v) || 0) + 1));
+    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  };
+
+  const byProduct = new Map();
+  for (const r of rows.results) {
+    if (!byProduct.has(r.product_id)) byProduct.set(r.product_id, []);
+    byProduct.get(r.product_id).push(r);
+  }
+
+  const STATUS_RANK = { ueberfaellig: 0, bald: 1, ok: 2, inaktiv: 3 };
+  const products = [];
+  for (const [productId, g] of byProduct) {
+    const dates = [...new Set(g.map((x) => x.purchase_date))].sort();
+    if (dates.length < minPurchases) continue;
+    const days = dates.map(toDay);
+    const gaps = days.slice(1).map((d, i) => d - days[i]).filter((x) => x > 0);
+    const interval = Math.max(1, median(gaps.length ? gaps : [1]));
+    const sinceLast = Math.max(0, todayDay - days[days.length - 1]);
+    const ratio = sinceLast / interval;
+    const status = ratio > 2.5 ? "inaktiv" : ratio >= 1.2 ? "ueberfaellig" : ratio >= 0.7 ? "bald" : "ok";
+
+    const prices = g
+      .map((x) => (x.unit_price_cents != null ? x.unit_price_cents : x.quantity > 0 ? x.total_price_cents / x.quantity : null))
+      .filter((v) => v != null && v > 0);
+    const mean = prices.length ? prices.reduce((a, b) => a + b, 0) / prices.length : 0;
+    const sd = prices.length ? Math.sqrt(prices.reduce((a, b) => a + (b - mean) ** 2, 0) / prices.length) : 0;
+    // A wide price spread for the "same" product means it's sold by weight (Obst/Gemüse),
+    // so comparing its price across shops isn't meaningful.
+    const priceVariable = prices.length >= 3 && mean > 0 && sd / mean > 0.35;
+
+    products.push({
+      product_id: productId,
+      name: g[0].canonical_name,
+      brand: g[0].brand,
+      package_size: g[0].package_size,
+      package_unit: g[0].package_unit,
+      category: g[0].category,
+      purchase_count: dates.length,
+      purchases_12m: days.filter((d) => todayDay - d <= 365).length,
+      first_purchase: dates[0],
+      last_purchase: dates[dates.length - 1],
+      interval_days: Math.round(interval),
+      days_since_last: sinceLast,
+      status,
+      typical_quantity: mode(g.map((x) => x.quantity)) ?? 1,
+      typical_price: prices.length ? Math.round(median(prices)) / 100 : null,
+      price_variable: priceVariable,
+      usual_store: mode(g.map((x) => x.store_name)),
+      _ratio: ratio,
+    });
+  }
+  // Within a status, the most regularly bought items come first — they're the ones a
+  // missing item would actually be noticed for.
+  products.sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || b.purchase_count - a.purchase_count);
+  products.forEach((p) => delete p._ratio);
+  return products;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -526,6 +681,17 @@ export default {
           it.canonical_name = categories.item_canonical_names[i] || it.name;
           it.brand = categories.item_brands[i] || "";
         });
+        // Packungsmenge je Position vorschlagen (nie geraten, siehe suggestPack).
+        for (const it of extraction.items || []) {
+          const type = correctItemType(it.name, it.total_price, it.item_type);
+          if (type !== "product") continue;
+          const prod = await env.DB.prepare(`SELECT id FROM products WHERE normalized_name = ?`).bind(normalize(it.name)).first();
+          const pack = await suggestPack(env, it.name, it.quantity, prod ? prod.id : null);
+          it.pack_qty = pack.qty;
+          it.pack_unit = pack.unit;
+          it.pack_source = pack.source;
+          it.pack_status = pack.status;
+        }
 
         return json({ extraction });
       }
@@ -594,7 +760,10 @@ export default {
         const priceAlerts = await findPriceAlerts(env, receiptId, store.id);
 
         const receipt = await loadReceipt(env, receiptId);
-        return json({ receipt, price_alerts: priceAlerts }, 201);
+        const missing = receipt.items.filter(
+          (it) => (!it.item_type || it.item_type === "product") && it.pack_status !== "bestaetigt"
+        ).length;
+        return json({ receipt, price_alerts: priceAlerts, quantities_missing: missing }, 201);
       }
 
       // GET /api/receipts — list
@@ -954,83 +1123,413 @@ export default {
       // that. Products not bought for >3 intervals are "inaktiv" (probably switched brand/stopped).
       if (method === "GET" && path === "/api/planning") {
         const minPurchases = Math.max(2, parseInt(url.searchParams.get("min") || "3", 10));
-        const rows = await env.DB.prepare(
-          `SELECT i.product_id, p.canonical_name, p.brand, p.package_size, p.package_unit, p.category,
-                  r.purchase_date, s.name AS store_name, i.quantity, i.unit_price_cents, i.total_price_cents
-           FROM items i
+        return json({ products: await computePlanning(env, minPurchases) });
+      }
+
+      // ---------- V2 Lieferung 1: Mengen vervollständigen ----------------------------------
+      // GET /api/quantities/open — Produkte, deren Packungsmenge noch nicht geklärt ist.
+      // Aktive Stammprodukte zuerst, danach nach Kaufhäufigkeit (12 Monate) und Ausgaben
+      // (12 Monate) — nicht alle historischen Artikel werden erzwungen (scope=active|recent|all).
+      if (method === "GET" && path === "/api/quantities/open") {
+        const scope = url.searchParams.get("scope") || "active";
+        const includeDone = url.searchParams.get("include_done") === "1";
+        const limit = Math.min(parseInt(url.searchParams.get("limit") || "60", 10), 300);
+        const planning = await computePlanning(env, 3);
+        const planById = new Map(planning.map((p) => [p.product_id, p]));
+        const agg = await env.DB.prepare(
+          `SELECT p.id, p.canonical_name, p.brand, p.category, p.package_size, p.package_unit, p.package_source, p.bio_status,
+                  COUNT(i.id) AS n_items,
+                  SUM(CASE WHEN COALESCE(i.pack_status, 'offen') <> 'bestaetigt' THEN 1 ELSE 0 END) AS n_open,
+                  SUM(CASE WHEN r.purchase_date >= date('now', '-365 day') THEN i.total_price_cents ELSE 0 END) AS spend12_cents,
+                  COUNT(DISTINCT CASE WHEN r.purchase_date >= date('now', '-365 day') THEN r.purchase_date END) AS days12
+           FROM products p
+           JOIN items i ON i.product_id = p.id AND (i.item_type IS NULL OR i.item_type = 'product')
            JOIN receipts r ON r.id = i.receipt_id
-           JOIN stores s ON s.id = r.store_id
-           JOIN products p ON p.id = i.product_id
-           WHERE (i.item_type IS NULL OR i.item_type = 'product') AND r.purchase_date IS NOT NULL`
+           GROUP BY p.id`
         ).all();
+        const latest = await env.DB.prepare(
+          `SELECT * FROM (
+             SELECT i.product_id, i.id AS item_id, i.name AS item_name, i.quantity, i.unit_price_cents, i.total_price_cents,
+                    i.pack_qty, i.pack_unit, i.pack_source, i.pack_status, r.purchase_date, s.name AS store_name,
+                    ROW_NUMBER() OVER (PARTITION BY i.product_id ORDER BY r.purchase_date DESC, i.id DESC) AS rn
+             FROM items i
+             JOIN receipts r ON r.id = i.receipt_id
+             JOIN stores s ON s.id = r.store_id
+             WHERE i.product_id IS NOT NULL AND (i.item_type IS NULL OR i.item_type = 'product')
+           ) WHERE rn = 1`
+        ).all();
+        const latestById = new Map(latest.results.map((x) => [x.product_id, x]));
 
-        const DAY = 86400000;
-        const toDay = (d) => Math.floor(Date.parse(d + "T00:00:00Z") / DAY);
-        const todayDay = Math.floor(Date.now() / DAY);
-        const median = (arr) => {
-          const a = [...arr].sort((x, y) => x - y);
-          const m = Math.floor(a.length / 2);
-          return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
-        };
-        const mode = (arr) => {
-          const counts = new Map();
-          arr.forEach((v) => counts.set(v, (counts.get(v) || 0) + 1));
-          return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-        };
+        let activeTotal = 0;
+        let activeResolved = 0;
+        const rows = [];
+        for (const a of agg.results) {
+          const plan = planById.get(a.id);
+          const isActive = !!plan && plan.status !== "inaktiv";
+          const l = latestById.get(a.id);
+          const userDefault = a.package_size > 0 && (a.package_source === "manuell" || a.package_source === "verifiziert");
+          const resolved = !!(l && l.pack_status === "bestaetigt") || userDefault;
+          if (isActive) {
+            activeTotal++;
+            if (resolved) activeResolved++;
+          }
+          if (scope === "active" && !isActive) continue;
+          if (scope === "recent" && !(isActive || a.days12 > 0)) continue;
+          if (resolved && !includeDone) continue;
 
-        const byProduct = new Map();
-        for (const r of rows.results) {
-          if (!byProduct.has(r.product_id)) byProduct.set(r.product_id, []);
-          byProduct.get(r.product_id).push(r);
-        }
-
-        const STATUS_RANK = { ueberfaellig: 0, bald: 1, ok: 2, inaktiv: 3 };
-        const products = [];
-        for (const [productId, g] of byProduct) {
-          const dates = [...new Set(g.map((x) => x.purchase_date))].sort();
-          if (dates.length < minPurchases) continue;
-          const days = dates.map(toDay);
-          const gaps = days.slice(1).map((d, i) => d - days[i]).filter((x) => x > 0);
-          const interval = Math.max(1, median(gaps.length ? gaps : [1]));
-          const sinceLast = Math.max(0, todayDay - days[days.length - 1]);
-          const ratio = sinceLast / interval;
-          const status = ratio > 2.5 ? "inaktiv" : ratio >= 1.2 ? "ueberfaellig" : ratio >= 0.7 ? "bald" : "ok";
-
-          const prices = g
-            .map((x) => (x.unit_price_cents != null ? x.unit_price_cents : x.quantity > 0 ? x.total_price_cents / x.quantity : null))
-            .filter((v) => v != null && v > 0);
-          const mean = prices.length ? prices.reduce((a, b) => a + b, 0) / prices.length : 0;
-          const sd = prices.length ? Math.sqrt(prices.reduce((a, b) => a + (b - mean) ** 2, 0) / prices.length) : 0;
-          // A wide price spread for the "same" product means it's sold by weight (Obst/Gemüse),
-          // so comparing its price across shops isn't meaningful.
-          const priceVariable = prices.length >= 3 && mean > 0 && sd / mean > 0.35;
-
-          products.push({
-            product_id: productId,
-            name: g[0].canonical_name,
-            brand: g[0].brand,
-            package_size: g[0].package_size,
-            package_unit: g[0].package_unit,
-            category: g[0].category,
-            purchase_count: dates.length,
-            purchases_12m: days.filter((d) => todayDay - d <= 365).length,
-            first_purchase: dates[0],
-            last_purchase: dates[dates.length - 1],
-            interval_days: Math.round(interval),
-            days_since_last: sinceLast,
-            status,
-            typical_quantity: mode(g.map((x) => x.quantity)) ?? 1,
-            typical_price: prices.length ? Math.round(median(prices)) / 100 : null,
-            price_variable: priceVariable,
-            usual_store: mode(g.map((x) => x.store_name)),
-            _ratio: ratio,
+          let suggestion = null;
+          if (l && l.pack_qty > 0) {
+            suggestion = { qty: l.pack_qty, unit: l.pack_unit, origin: l.pack_source || "bontext", status: l.pack_status || "offen" };
+          } else {
+            const fromName = parsePackFromName(l ? l.item_name : "");
+            const defUnit = normalizeUnit(a.package_unit);
+            if (fromName) suggestion = { qty: fromName.qty, unit: fromName.unit, origin: "bontext", status: "vorgeschlagen" };
+            else if (a.package_size > 0 && defUnit) suggestion = { qty: a.package_size, unit: defUnit, origin: "produktstamm", status: "vorgeschlagen" };
+          }
+          const lastPrice = l ? (l.unit_price_cents != null ? l.unit_price_cents : l.quantity > 0 ? Math.round(l.total_price_cents / l.quantity) : null) : null;
+          rows.push({
+            product_id: a.id,
+            name: a.canonical_name,
+            brand: a.brand,
+            category: a.category,
+            item_id: l ? l.item_id : null,
+            last_item_text: l ? l.item_name : null,
+            last_store: l ? l.store_name : null,
+            last_date: l ? l.purchase_date : null,
+            last_price: fromCents(lastPrice),
+            weighed: l ? !Number.isInteger(l.quantity) : false,
+            n_items: a.n_items,
+            n_open: a.n_open,
+            purchases_12m: a.days12,
+            spend_12m: fromCents(a.spend12_cents),
+            active: isActive,
+            status: plan ? plan.status : null,
+            bio_status: a.bio_status,
+            bio_suggestion: a.bio_status ? null : bioSuggestion(a.canonical_name, a.brand),
+            suggestion,
           });
         }
-        // Within a status, the most regularly bought items come first — they're the ones a
-        // missing item would actually be noticed for.
-        products.sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || b.purchase_count - a.purchase_count);
-        products.forEach((p) => delete p._ratio);
-        return json({ products });
+        rows.sort(
+          (x, y) => Number(y.active) - Number(x.active) || y.purchases_12m - x.purchases_12m || (y.spend_12m || 0) - (x.spend_12m || 0)
+        );
+        return json({ progress: { resolved: activeResolved, total: activeTotal }, rows: rows.slice(0, limit), total_open: rows.length });
+      }
+
+      // POST /api/quantities/confirm — Menge bestätigen. Mit remember (Standard) wird sie als
+      // Standardpackung der Variante gemerkt und auf noch nicht bestätigte Positionen derselben
+      // Variante übertragen — außer lose Ware und Positionen, deren Stückpreis mehr als 50 %
+      // vom Median abweicht (vermutlich andere Packungsgröße; bleiben offen).
+      if (method === "POST" && path === "/api/quantities/confirm") {
+        const body = await request.json();
+        const productId = body.product_id != null ? parseInt(body.product_id, 10) : null;
+        const itemId = body.item_id != null ? parseInt(body.item_id, 10) : null;
+        const unit = normalizeUnit(body.pack_unit);
+        const qty = Number(body.pack_qty);
+        if (!(qty > 0) || !unit) return err("pack_qty (> 0) und pack_unit (g, kg, ml, l, Stück) erforderlich", 400);
+        if (!productId && !itemId) return err("product_id oder item_id erforderlich", 400);
+        const remember = body.remember !== false;
+
+        const audit = (entity, id, field, oldV, newV) =>
+          env.DB.prepare(`INSERT INTO audit_log (entity, entity_id, field, old_value, new_value, source) VALUES (?, ?, ?, ?, ?, 'nutzer')`).bind(
+            entity,
+            id,
+            field,
+            oldV,
+            newV
+          );
+        const packJson = (q, u, src, st) => JSON.stringify({ qty: q, unit: u, source: src, status: st });
+        const stmts = [];
+        let updated = 0;
+        let skipped = 0;
+
+        if (itemId) {
+          const it = await env.DB.prepare(`SELECT id, pack_qty, pack_unit, pack_source, pack_status FROM items WHERE id = ?`).bind(itemId).first();
+          if (!it) return err("Position nicht gefunden", 404);
+          stmts.push(
+            env.DB.prepare(`UPDATE items SET pack_qty = ?, pack_unit = ?, pack_source = 'manuell', pack_status = 'bestaetigt' WHERE id = ?`).bind(qty, unit, itemId),
+            audit("item", itemId, "pack", packJson(it.pack_qty, it.pack_unit, it.pack_source, it.pack_status), packJson(qty, unit, "manuell", "bestaetigt"))
+          );
+          updated++;
+        }
+
+        if (remember && productId) {
+          const prod = await env.DB.prepare(`SELECT id, package_size, package_unit, package_source FROM products WHERE id = ?`).bind(productId).first();
+          if (!prod) return err("Produkt nicht gefunden", 404);
+          stmts.push(
+            env.DB.prepare(`UPDATE products SET package_size = ?, package_unit = ?, package_source = 'manuell' WHERE id = ?`).bind(qty, unit, productId),
+            audit(
+              "product",
+              productId,
+              "package",
+              JSON.stringify({ size: prod.package_size, unit: prod.package_unit, source: prod.package_source }),
+              JSON.stringify({ size: qty, unit, source: "manuell" })
+            )
+          );
+          const all = await env.DB.prepare(
+            `SELECT id, quantity, unit_price_cents, total_price_cents, pack_qty, pack_unit, pack_source, pack_status
+             FROM items WHERE product_id = ? AND (item_type IS NULL OR item_type = 'product')`
+          )
+            .bind(productId)
+            .all();
+          const unitPrice = (x) => (x.unit_price_cents != null ? x.unit_price_cents : x.quantity > 0 ? x.total_price_cents / x.quantity : null);
+          const med = medianOf(all.results.map(unitPrice).filter((v) => v != null && v > 0));
+          for (const it of all.results) {
+            if (it.id === itemId || it.pack_status === "bestaetigt") continue;
+            const up = unitPrice(it);
+            if (!Number.isInteger(it.quantity) || (med && up && (up < med * 0.5 || up > med * 1.5))) {
+              skipped++;
+              continue;
+            }
+            stmts.push(
+              env.DB.prepare(`UPDATE items SET pack_qty = ?, pack_unit = ?, pack_source = 'produktstamm', pack_status = 'bestaetigt' WHERE id = ?`).bind(qty, unit, it.id),
+              audit("item", it.id, "pack", packJson(it.pack_qty, it.pack_unit, it.pack_source, it.pack_status), packJson(qty, unit, "produktstamm", "bestaetigt"))
+            );
+            updated++;
+          }
+        }
+        for (let k = 0; k < stmts.length; k += 50) await env.DB.batch(stmts.slice(k, k + 50));
+        return json({ updated_items: updated, skipped_items: skipped });
+      }
+
+      // POST /api/quantities/backfill — einmalige Nachrüstung der Altdaten: Mengen, die
+      // eindeutig im Artikeltext stehen (bontext) bzw. lose Ware. Setzt nur Positionen ohne
+      // Menge; mit dry_run: true wird nur gezählt.
+      if (method === "POST" && path === "/api/quantities/backfill") {
+        const body = await request.json().catch(() => ({}));
+        const dry = body.dry_run !== false;
+        const rows = await env.DB.prepare(
+          `SELECT id, name, quantity FROM items WHERE pack_qty IS NULL AND (item_type IS NULL OR item_type = 'product')`
+        ).all();
+        const stmts = [];
+        const counts = { bontext: 0, lose_ware_bestaetigt: 0, lose_ware_vorschlag: 0, ohne: 0 };
+        for (const it of rows.results) {
+          const fn = parsePackFromName(it.name);
+          let pack = null;
+          if (fn) {
+            pack = { qty: fn.qty, unit: fn.unit, status: fn.unit === "Stück" ? "vorgeschlagen" : "bestaetigt" };
+            counts.bontext++;
+          } else {
+            const w = weighedPack(it.quantity);
+            if (w) {
+              pack = { qty: w.qty, unit: w.unit, status: w.status };
+              counts[w.status === "bestaetigt" ? "lose_ware_bestaetigt" : "lose_ware_vorschlag"]++;
+            } else counts.ohne++;
+          }
+          if (pack) {
+            stmts.push(
+              env.DB.prepare(`UPDATE items SET pack_qty = ?, pack_unit = ?, pack_source = 'bontext', pack_status = ? WHERE id = ? AND pack_qty IS NULL`).bind(
+                pack.qty,
+                pack.unit,
+                pack.status,
+                it.id
+              )
+            );
+          }
+        }
+        if (!dry) for (let k = 0; k < stmts.length; k += 50) await env.DB.batch(stmts.slice(k, k + 50));
+        return json({ dry_run: dry, positionen_geprueft: rows.results.length, ...counts });
+      }
+
+      // ---------- V2 Lieferung 1: Marktpreise ---------------------------------------------
+      // Letzter bekannter Preis je Produkt in einem Markt — aus Bons (items) und manuell
+      // erfassten Beobachtungen; der jüngere gewinnt. Bon-Preise werden nie kopiert.
+      const BIO_VALUES = ["ja", "nein", "ungeklaert"];
+      const todayIso = () => new Date().toISOString().slice(0, 10);
+      const priceInfo = (priceCents, qty, unit) => {
+        const g = basePrice(priceCents, qty, unit);
+        return { base_price: g ? g.value : null, base_unit: g ? g.unit : null };
+      };
+
+      // GET /api/prices/market-list?store_id=ID — Erfassungsliste für einen Markt: aktive
+      // Stammprodukte (plus bereits dort erfasste Varianten) mit dem letzten bekannten Preis.
+      if (method === "GET" && path === "/api/prices/market-list") {
+        const storeId = parseInt(url.searchParams.get("store_id") || "", 10);
+        if (!storeId) return err("store_id required", 400);
+        const planning = await computePlanning(env, 3);
+        const wanted = new Map();
+        for (const p of planning) if (p.status !== "inaktiv") wanted.set(p.product_id, p);
+
+        const obs = await env.DB.prepare(
+          `SELECT * FROM (
+             SELECT o.*, ROW_NUMBER() OVER (PARTITION BY o.product_id ORDER BY o.observed_at DESC, o.id DESC) AS rn
+             FROM price_observations o WHERE o.store_id = ?
+           ) WHERE rn = 1`
+        )
+          .bind(storeId)
+          .all();
+        const bon = await env.DB.prepare(
+          `SELECT * FROM (
+             SELECT i.product_id, i.quantity, i.unit_price_cents, i.total_price_cents, i.pack_qty, i.pack_unit, i.pack_status, r.purchase_date,
+                    ROW_NUMBER() OVER (PARTITION BY i.product_id ORDER BY r.purchase_date DESC, i.id DESC) AS rn
+             FROM items i JOIN receipts r ON r.id = i.receipt_id
+             WHERE r.store_id = ? AND i.product_id IS NOT NULL AND (i.item_type IS NULL OR i.item_type = 'product') AND r.purchase_date IS NOT NULL
+           ) WHERE rn = 1`
+        )
+          .bind(storeId)
+          .all();
+        const obsById = new Map(obs.results.map((o) => [o.product_id, o]));
+        const bonById = new Map(bon.results.map((b) => [b.product_id, b]));
+        for (const o of obs.results) wanted.set(o.product_id, wanted.get(o.product_id) || null);
+
+        const ids = [...wanted.keys()];
+        const prods = ids.length
+          ? await env.DB.prepare(
+              `SELECT id, canonical_name, brand, category, package_size, package_unit, bio_status FROM products WHERE id IN (${ids.map(() => "?").join(",")})`
+            )
+              .bind(...ids)
+              .all()
+          : { results: [] };
+        const now = new Date();
+        const rows = prods.results.map((p) => {
+          const o = obsById.get(p.id);
+          const b = bonById.get(p.id);
+          let current = null;
+          const bonDate = b ? b.purchase_date : null;
+          if (o && (!bonDate || o.observed_at >= bonDate)) {
+            current = {
+              source: o.source,
+              observed_at: o.observed_at,
+              price: fromCents(o.price_cents),
+              pack_qty: o.pack_qty,
+              pack_unit: o.pack_unit,
+              bio_status: o.bio_status,
+              is_offer: !!o.is_offer,
+              offer_until: o.offer_until,
+              offer_expired: !!o.is_offer && !!o.offer_until && o.offer_until < todayIso(),
+              note: o.note,
+              ...priceInfo(o.price_cents, o.pack_qty, o.pack_unit),
+            };
+          } else if (b) {
+            const weighed = !Number.isInteger(b.quantity);
+            const priceCents = weighed ? b.unit_price_cents : b.unit_price_cents != null ? b.unit_price_cents : b.quantity > 0 ? Math.round(b.total_price_cents / b.quantity) : null;
+            const packQty = weighed ? 1 : b.pack_qty;
+            const packUnit = weighed ? "kg" : b.pack_unit;
+            current = {
+              source: "bon",
+              observed_at: b.purchase_date,
+              price: fromCents(priceCents),
+              pack_qty: packQty > 0 ? packQty : null,
+              pack_unit: packQty > 0 ? packUnit : null,
+              bio_status: null,
+              is_offer: false,
+              note: weighed ? "lose Ware (Preis je kg)" : null,
+              ...(packQty > 0 ? priceInfo(priceCents, packQty, packUnit) : { base_price: null, base_unit: null }),
+            };
+          }
+          if (current) current.stale = isStale(current.observed_at, now, 60);
+          const defUnit = normalizeUnit(p.package_unit);
+          return {
+            product_id: p.id,
+            name: p.canonical_name,
+            brand: p.brand,
+            category: p.category,
+            bio_status: p.bio_status,
+            bio_suggestion: p.bio_status ? null : bioSuggestion(p.canonical_name, p.brand),
+            default_pack: p.package_size > 0 && defUnit ? { qty: p.package_size, unit: defUnit } : null,
+            status: wanted.get(p.id) ? wanted.get(p.id).status : null,
+            current,
+          };
+        });
+        rows.sort((a, b) => Number(!a.category) - Number(!b.category) || (a.category || "").localeCompare(b.category || "", "de") || a.name.localeCompare(b.name, "de"));
+        return json({ store_id: storeId, rows });
+      }
+
+      // POST /api/prices — Marktpreis erfassen (ohne Bon). Hängt immer einen neuen Eintrag
+      // an; ältere Stände bleiben als Verlauf erhalten. Mit name wird eine abweichende
+      // Variante/Eigenmarke angelegt bzw. zugeordnet (alt_for_product_id verweist auf das
+      // Stammprodukt, für das sie eine Alternative ist — Vergleichsgruppen folgen später).
+      if (method === "POST" && path === "/api/prices") {
+        const body = await request.json();
+        let storeId = parseInt(body.store_id, 10);
+        const store = storeId ? await env.DB.prepare(`SELECT id, merged_into_id FROM stores WHERE id = ?`).bind(storeId).first() : null;
+        if (!store) return err("Markt nicht gefunden", 404);
+        if (store.merged_into_id) storeId = store.merged_into_id;
+        const unit = normalizeUnit(body.pack_unit);
+        const qty = Number(body.pack_qty);
+        const priceCents = toCents(Number(body.price));
+        if (!(qty > 0) || !unit) return err("Menge (> 0) und Einheit (g, kg, ml, l, Stück) erforderlich", 400);
+        if (!(priceCents > 0)) return err("Preis (> 0) erforderlich", 400);
+        const bio = BIO_VALUES.includes(body.bio_status) ? body.bio_status : null;
+
+        let productId = body.product_id != null ? parseInt(body.product_id, 10) : null;
+        const altFor = body.alt_for_product_id != null ? parseInt(body.alt_for_product_id, 10) : null;
+        const altName = typeof body.name === "string" ? body.name.trim() : "";
+        if (altName) {
+          const cat = altFor ? (await env.DB.prepare(`SELECT category FROM products WHERE id = ?`).bind(altFor).first())?.category : null;
+          productId = await findOrCreateProduct(env, normalize(altName), altName, null, cat || null, null, null);
+        }
+        if (!productId) return err("product_id oder name erforderlich", 400);
+        const prod = await env.DB.prepare(`SELECT id FROM products WHERE id = ?`).bind(productId).first();
+        if (!prod) return err("Produkt nicht gefunden", 404);
+
+        const observedAt = /^\d{4}-\d{2}-\d{2}$/.test(body.observed_at || "") ? body.observed_at : todayIso();
+        const row = await env.DB.prepare(
+          `INSERT INTO price_observations (store_id, product_id, alt_for_product_id, pack_qty, pack_unit, price_cents, bio_status,
+                                           observed_at, source, is_offer, offer_until, note)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
+        )
+          .bind(
+            storeId,
+            productId,
+            altName ? altFor : null,
+            qty,
+            unit,
+            priceCents,
+            bio,
+            observedAt,
+            body.source === "online_recherche" ? "online_recherche" : "manuell_im_markt",
+            body.is_offer ? 1 : 0,
+            body.is_offer && /^\d{4}-\d{2}-\d{2}$/.test(body.offer_until || "") ? body.offer_until : null,
+            body.note ? String(body.note).slice(0, 300) : null
+          )
+          .first();
+        return json({ id: row.id, product_id: productId, store_id: storeId, ...priceInfo(priceCents, qty, unit) }, 201);
+      }
+
+      // GET /api/prices/export.csv — alle Preispunkte (manuelle Beobachtungen + Bonpositionen)
+      // mit Grundpreis, Bio, Quelle und Datum. Spalten "Produktgruppe"/"Freigabestatus" sind für
+      // die Vergleichsgruppen der nächsten Lieferung vorbereitet.
+      if (method === "GET" && path === "/api/prices/export.csv") {
+        const observed = await env.DB.prepare(
+          `SELECT p.canonical_name, p.brand, p.category, s.name AS store_name, o.pack_qty, o.pack_unit, o.price_cents, p.bio_status AS prod_bio,
+                  o.bio_status, o.source, o.observed_at AS day, o.is_offer
+           FROM price_observations o JOIN products p ON p.id = o.product_id JOIN stores s ON s.id = o.store_id
+           ORDER BY o.observed_at DESC, o.id DESC`
+        ).all();
+        const bonRows = await env.DB.prepare(
+          `SELECT p.canonical_name, p.brand, p.category, s.name AS store_name, i.quantity, i.unit_price_cents, i.total_price_cents,
+                  i.pack_qty, i.pack_unit, i.pack_status, p.bio_status AS prod_bio, r.purchase_date AS day
+           FROM items i JOIN receipts r ON r.id = i.receipt_id JOIN stores s ON s.id = r.store_id JOIN products p ON p.id = i.product_id
+           WHERE (i.item_type IS NULL OR i.item_type = 'product') AND r.purchase_date IS NOT NULL
+           ORDER BY r.purchase_date DESC, i.id DESC`
+        ).all();
+        const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+        const dec = (v) => (v == null ? "" : Number(v).toFixed(2).replace(".", ","));
+        const bioLabel = (b, sug) => (b === "ja" ? "ja" : b === "nein" ? "nein" : sug ? "ungeklärt (Vorschlag: ja)" : "ungeklärt");
+        const head = ["Produktgruppe", "Variante", "Marke", "Kategorie", "Markt", "Menge", "Einheit", "Preis (EUR)", "Grundpreis (EUR)", "Grundpreis je", "Bio", "Quelle", "Datum", "Angebot", "Hinweis", "Freigabestatus"];
+        const out = [head];
+        for (const o of observed.results) {
+          const g = basePrice(o.price_cents, o.pack_qty, o.pack_unit);
+          const bio = o.bio_status || o.prod_bio;
+          out.push(["", o.canonical_name, o.brand, o.category, o.store_name, String(o.pack_qty).replace(".", ","), o.pack_unit, dec(o.price_cents / 100), dec(g?.value), g?.unit, bioLabel(bio, bioSuggestion(o.canonical_name, o.brand)), o.source, o.day, o.is_offer ? "ja" : "nein", "", "unklar"]);
+        }
+        for (const b of bonRows.results) {
+          const weighed = !Number.isInteger(b.quantity);
+          const priceCents = weighed ? b.unit_price_cents : b.unit_price_cents != null ? b.unit_price_cents : b.quantity > 0 ? Math.round(b.total_price_cents / b.quantity) : null;
+          const qty = weighed ? 1 : b.pack_qty;
+          const unit = weighed ? "kg" : b.pack_unit;
+          const g = qty > 0 && priceCents != null ? basePrice(priceCents, qty, unit) : null;
+          const hint = weighed ? "lose Ware (Preis je kg)" : !(b.pack_qty > 0) ? "Menge fehlt" : b.pack_status !== "bestaetigt" ? "Menge nicht bestätigt" : "";
+          out.push(["", b.canonical_name, b.brand, b.category, b.store_name, qty > 0 ? String(qty).replace(".", ",") : "", qty > 0 ? unit : "", dec(priceCents == null ? null : priceCents / 100), dec(g?.value), g?.unit, bioLabel(b.prod_bio, bioSuggestion(b.canonical_name, b.brand)), "bon", b.day, "", hint, "unklar"]);
+        }
+        const csv = "﻿" + out.map((r) => r.map(cell).join(";")).join("\r\n") + "\r\n";
+        return new Response(csv, {
+          headers: {
+            "Content-Type": "text/csv; charset=utf-8",
+            "Content-Disposition": 'attachment; filename="marktpreise.csv"',
+            ...CORS,
+          },
+        });
       }
 
       // GET /api/products — Produktverwaltung list: every canonical product with purchase
@@ -1048,6 +1547,7 @@ export default {
         const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
         const rows = await env.DB.prepare(
           `SELECT p.id, p.normalized_name, p.canonical_name, p.brand, p.category, p.package_size, p.package_unit,
+                  p.package_source, p.bio_status,
                   COUNT(i.id) AS purchase_count, SUM(i.total_price_cents) AS total_cents,
                   COUNT(DISTINCT r.store_id) AS store_count, MAX(r.purchase_date) AS last_purchase
            FROM products p
@@ -1069,6 +1569,9 @@ export default {
             category: r.category,
             package_size: r.package_size,
             package_unit: r.package_unit,
+            package_source: r.package_source,
+            bio_status: r.bio_status,
+            bio_suggestion: r.bio_status ? null : bioSuggestion(r.canonical_name, r.brand),
             purchase_count: r.purchase_count,
             total_amount: fromCents(r.total_cents),
             store_count: r.store_count,
@@ -1089,10 +1592,21 @@ export default {
         const body = await request.json();
         const cat = ITEM_CATEGORIES.includes(body.category) ? body.category : null;
         const packageSize = body.package_size != null && body.package_size !== "" ? parseFloat(body.package_size) : null;
-        const packageUnit = body.package_unit || null;
+        const packageUnit = body.package_unit ? normalizeUnit(body.package_unit) || body.package_unit : null;
+        const before = await env.DB.prepare(`SELECT package_size, package_unit, package_source, bio_status FROM products WHERE id = ?`)
+          .bind(productId)
+          .first();
+        // Eine geänderte Standardpackung gilt als manuell bestätigt; unverändert behält sie ihre Herkunft.
+        const packChanged = packageSize !== before.package_size || packageUnit !== before.package_unit;
+        const packageSource = packageSize == null ? null : packChanged ? "manuell" : before.package_source;
+        // bio_status nur ändern, wenn mitgeschickt (ja | nein | ungeklaert | null = zurücksetzen).
+        const bioGiven = Object.prototype.hasOwnProperty.call(body, "bio_status");
+        const bioStatus = bioGiven ? (["ja", "nein", "ungeklaert"].includes(body.bio_status) ? body.bio_status : null) : before.bio_status;
+        const bioSource = bioGiven ? (bioStatus ? "nutzer" : null) : undefined;
 
         await env.DB.prepare(
-          `UPDATE products SET canonical_name = ?, brand = ?, category = ?, package_size = ?, package_unit = ? WHERE id = ?`
+          `UPDATE products SET canonical_name = ?, brand = ?, category = ?, package_size = ?, package_unit = ?, package_source = ?,
+                  bio_status = ?, bio_source = COALESCE(?, bio_source) WHERE id = ?`
         )
           .bind(
             (body.canonical_name || existing.normalized_name).trim(),
@@ -1100,12 +1614,22 @@ export default {
             cat,
             packageSize,
             packageUnit,
+            packageSource,
+            bioStatus,
+            bioSource === undefined ? null : bioSource,
             productId
           )
           .run();
+        if (bioGiven && bioStatus !== before.bio_status) {
+          await env.DB.prepare(
+            `INSERT INTO audit_log (entity, entity_id, field, old_value, new_value, source) VALUES ('product', ?, 'bio_status', ?, ?, 'nutzer')`
+          )
+            .bind(productId, before.bio_status, bioStatus)
+            .run();
+        }
 
         const updated = await env.DB.prepare(
-          `SELECT id, normalized_name, canonical_name, brand, category, package_size, package_unit FROM products WHERE id = ?`
+          `SELECT id, normalized_name, canonical_name, brand, category, package_size, package_unit, package_source, bio_status FROM products WHERE id = ?`
         )
           .bind(productId)
           .first();

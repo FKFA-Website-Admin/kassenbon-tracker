@@ -68,8 +68,14 @@ gespeicherte Daten bleiben aber einsehbar, sobald du wieder online bist.
 3. **Prüfen**: Markt, Kategorie, Datum, Artikel und Preise erscheinen in einem
    Formular. Die Erkennung ist gut, aber nicht perfekt — schau kurz drüber und
    korrigiere, was nicht stimmt. Marktkategorie und Artikelkategorien sind bereits
-   vorbelegt und lassen sich ändern.
-4. **Speichern**: Ein Tipp auf „Bon speichern" schließt den Vorgang ab.
+   vorbelegt und lassen sich ändern. Unter jedem Artikel steht eine Zeile **Packung**
+   (Menge + Einheit, z. B. 500 g): Sie wird nur ausgefüllt, wenn sie eindeutig im
+   Bontext steht (z. B. „Käse 500G") oder die Packung der Variante bereits bekannt ist.
+   „Vorschlag – bitte prüfen" heißt: nicht sicher. Fehlt sie, kannst du sie ergänzen
+   oder später nachtragen.
+4. **Speichern**: Ein Tipp auf „Bon speichern" schließt den Vorgang ab. Fehlen noch
+   Packungsmengen, erscheint ein dezenter Hinweis („3 Mengen fehlen") mit den
+   Schaltflächen „Jetzt ergänzen" und „Später".
 
 **Wichtig zu wissen**: Das Foto selbst wird **nirgends dauerhaft gespeichert** — es
 dient nur der Erkennung und ist danach weg, auch nicht auf dem Server. Das spart
@@ -300,6 +306,41 @@ Auswertungen auswirkt, die dieses Produkt einbeziehen.
 
 ![Planung-Tab](docs/diagrams/mockup-planung.svg)
 
+### Produkte-Tab: Mengen vervollständigen
+
+**Ziel**: Jedem Artikel seine Packungsgröße geben, damit Preise pro kg, Liter oder Stück
+vergleichbar werden (400 g und 500 g Paprika lassen sich nur so fair vergleichen).
+
+**Aufbau**: Im Tab „Produkte" oben auf **Mengen** tippen. Ein Balken zeigt den Fortschritt
+(„X von Y aktiven Stammprodukten vergleichbar"). Darunter stehen die Artikel, deren Menge
+noch nicht bestätigt ist — aktive Stammprodukte zuerst, nach Kaufhäufigkeit der letzten
+12 Monate und Ausgaben sortiert. Pro Artikel siehst du den letzten Bontext, Markt und Preis,
+dazu Menge und Einheit (ggf. mit Vorschlag) und die Option „für diese Variante merken".
+
+**Regeln**: Mengen werden **nie geraten**, nur aus dem Bontext erkannt oder vorgeschlagen;
+bestätigen musst du. Mit „für diese Variante merken" gilt die Menge als Standardpackung und
+wird auf ältere Bons desselben Artikels übertragen — außer bei loser Ware und bei
+Positionen, deren Preis stark abweicht (vermutlich eine andere Packungsgröße; die bleiben
+offen). Alle Änderungen werden protokolliert.
+
+**Bio**: Im Produkt-Bearbeiten-Formular gibt es das Feld **Bio** (ungeklärt / ja / nein).
+„Bio …", „Bio Greno", „BIOE" und „Alnatura" im Namen führen nur zu einem **Vorschlag**
+(„Als Bio übernehmen"); „ungeklärt" ist nicht dasselbe wie „nein".
+
+### Produkte-Tab: Marktpreise erfassen
+
+**Ziel**: Preise direkt im Markt (z. B. ALDI Ahrensburg oder famila) eintragen — auch ohne Bon.
+
+**Aufbau**: Im Tab „Produkte" auf **Marktpreise** tippen, Markt wählen. Die Liste zeigt die
+aktiven Stammprodukte nach Kategorien mit dem letzten bekannten Preis dieses Marktes (aus
+Bons oder manuell erfasst), dem Grundpreis und einem Hinweis „veraltet" nach 60 Tagen.
+„Preis erfassen" öffnet pro Artikel: Menge, Einheit, Preis, Bio (ja/nein/ungeklärt),
+Angebot (mit optionalem Ende), Bemerkung und optional eine **andere Marke/Eigenmarke**
+(z. B. famila „Jeden Tag") — sie wird als eigene Variante angelegt und dem Stammprodukt
+als Alternative zugeordnet. Neue Preise werden als Verlauf **angehängt**, alte nie
+überschrieben. „Alle Marktpreise als CSV laden" exportiert Bon- und Marktpreise mit
+Grundpreis, Bio, Quelle und Datum für Excel.
+
 ### Planung-Tab: Einkaufsplanung
 
 **Ziel**: Aus deinen bisherigen Bons eine Einkaufsliste ableiten — mit den Artikeln,
@@ -348,6 +389,10 @@ und Preise vieler Märkte hängen vom einzelnen Standort ab. Die Prüfung machst
 günstiger?"
 
 ## Häufige Fragen
+
+**Warum fehlt bei vielen Artikeln die Packungsmenge?**
+Sie steht auf älteren Bons meist nicht im Text. Im Tab „Produkte → Mengen" kannst du sie für
+deine Stammprodukte einmal eintragen und dabei „für diese Variante merken" aktiv lassen.
 
 **Warum sehe ich kein Foto mehr zu einem alten Bon?**
 Fotos werden absichtlich nicht dauerhaft gespeichert (siehe „Bon erfassen" oben) —
@@ -441,19 +486,26 @@ der sich gezielt nach günstigeren Bezugsquellen suchen lässt.
 - Ketten- und Marktvergleich, Produktverwaltung mit Korrekturmöglichkeit
 - Einkaufsplanung: Stammartikel mit Kaufrhythmus und Fälligkeit, Einkaufsliste mit
   Export (Text/CSV) und Suchlinks zu Preisvergleichsdiensten
+- Packungsmengen je Bonposition (aus dem Bontext, nie geraten), Nachpflege „Mengen
+  vervollständigen", Bio-Status je Produktvariante (mit Namensvorschlag)
+- Manuell erfasste Marktpreise ohne Bon (mit Verlauf, Angebot, Eigenmarken-Alternativen)
+  und CSV-Export aller Preise mit Grundpreis
 - Installierbar als App (PWA) auf dem Smartphone
 
 ## Stand der Umsetzung
 
 **Fertig und produktiv im Einsatz**: der komplette Erfassungs-Workflow, die
 Datenkategorisierung, das Auswertungs-Dashboard, Markt- und Produktverwaltung, der
-Preis-Hinweis beim Speichern und die Einkaufsplanung.
+Preis-Hinweis beim Speichern, die Einkaufsplanung sowie (V2, Lieferung 1) Packungsmengen,
+Mengen-Nachpflege und manuelle Marktpreise. Die weiteren V2-Schritte (Vergleichsgruppen,
+Grundpreisvergleich mit Bio-/Freigaberegeln, optimierte Marktlisten, neue Navigation) sind in
+`docs/V2-Umsetzungskonzept.md` geplant.
 
 **Bewusst zurückgestellt** (Datenbasis noch zu gering oder geringere Priorität):
 
 | Zurückgestellt | Grund |
 |---|---|
-| Persönlicher Preisindex (Markt A vs. B) | Nur 16 von 574 Produkten bisher bei ≥2 Märkten gekauft — Aussage wäre nicht belastbar |
+| Persönlicher Preisindex (Markt A vs. B) | Die meisten Produkte wurden bisher nur bei einem Markt gekauft — Aussage wäre nicht belastbar. Wird mit den manuellen Marktpreisen und den Vergleichsgruppen (V2) angegangen. |
 | Persönlicher Warenkorb-Vergleich | Baut auf demselben dünnen Datengrund auf |
 | Einkaufsverhalten-Dashboard (Wochentag, Groß-/Ergänzungseinkauf) | Noch nicht umgesetzt, geringere Priorität. Der „Wiederkaufrhythmus" aus dem Konzept ist als Einkaufsplanung umgesetzt. |
 | Kategorie-Zeitverlauf, Markt-Kategorie-Heatmap | Noch nicht umgesetzt |
@@ -552,6 +604,17 @@ von `deposit`/`deposit_return` (Pfand/Leergut), `discount`, `subtotal`, `fee` et
 `category` ist die Lebensmittel-Kategorie (nur bei Supermarkt/Bäckerei gesetzt).
 `product_id` verweist auf die kanonische Produkt-Zeile. Nur Positionen vom Typ
 `product` fließen in Lebensmittel-Kategorien, Preisvergleich und Einkaufsplanung ein.
+
+**Ergänzungen V2 (Migration 0005, nur additiv):** `items.pack_qty`/`pack_unit` (Menge einer
+Packung; `items.quantity` bleibt die Anzahl bzw. das Gewicht bei loser Ware), `pack_source`
+(`bontext`, `produktstamm`, `manuell`, `verifiziert`) und `pack_status` (`offen`,
+`vorgeschlagen`, `bestaetigt`). `products.bio_status` (`ja`/`nein`/`ungeklaert`, leer =
+ungeklärt) mit `bio_source` sowie `package_source` (Herkunft der Standardpackung).
+`price_observations` hält manuell erfasste Marktpreise (Markt, Produkt, Menge, Einheit,
+Preis in Cent, Bio, Datum, Quelle, Angebot, optional `alt_for_product_id`); Bon-Preise werden
+nicht kopiert, sondern aus `items` gelesen (kein Doppelzählen). `audit_log` protokolliert
+Korrekturen (alter/neuer Wert, Herkunft). Rechenlogik (Mengenerkennung, Grundpreis,
+Bio-Vorschlag) liegt als reine Funktionen in `worker/src/pack.js` (Tests: `npm test`).
 
 **Marktkategorien** (`stores.category`, im Code `STORE_CATEGORIES`): Supermarkt,
 Bäckerei, Restaurant, Café, Baumarkt, Drogerie, Tankstelle, Sonstiges. Die Liste
@@ -673,6 +736,12 @@ guten Namen nicht auf „esn designer bar" zurückstufen.
 | GET | `/api/analytics/summary` · `monthly` · `stores` · `chains` · `store-categories` · `item-categories` · `products` | Auswertungen; Filter `from`, `to`, `store_id`, `store_category` (kommagetrennt = Mehrfachauswahl) |
 | GET | `/api/products` · PUT `/api/products/:id` | Produktverwaltung |
 | GET | `/api/planning` | Stammartikel mit Kaufrhythmus und Status (Einkaufsplanung) |
+| GET | `/api/quantities/open` | Produkte ohne bestätigte Menge (`scope` = `active`, `recent`, `all`) mit Fortschritt |
+| POST | `/api/quantities/confirm` | Menge bestätigen; `remember` merkt sie als Standardpackung und überträgt sie |
+| POST | `/api/quantities/backfill` | Einmalige Nachrüstung der Altdaten (`dry_run` = Standard) |
+| GET | `/api/prices/market-list?store_id=` | Erfassungsliste eines Marktes mit letztem Preis (Bon oder manuell) |
+| POST | `/api/prices` | Marktpreis erfassen (hängt an, überschreibt nie) |
+| GET | `/api/prices/export.csv` | Alle Preispunkte mit Grundpreis, Bio, Quelle, Datum |
 
 ## Frontend-Architektur
 
@@ -799,7 +868,8 @@ Kassenbon-Tracker/
 │   ├── 0001_init.sql
 │   ├── 0002_categories.sql
 │   ├── 0003_store_merge.sql
-│   └── 0004_product_chain_extensions.sql
+│   ├── 0004_product_chain_extensions.sql
+│   └── 0005_quantities_prices.sql
 ├── worker/src/index.js     Die gesamte API (Routing + Logik)
 ├── frontend/
 │   ├── index.html           Die gesamte App-Oberfläche
@@ -912,6 +982,15 @@ inklusive eines `maskable`-Icons (für adaptive App-Icons auf Android).
 **`frontend/sw.js`** — Cache-Name als Versionsnummer (`bon-reader-shell-v2`); bei
 strukturellen Änderungen am Cache-Verhalten sollte diese Versionsnummer erhöht
 werden, damit installierte Apps sauber auf den neuen Cache umsteigen.
+
+## Datensicherung und Wiederherstellung
+
+Vor Migrationen und größeren Änderungen: `npx wrangler d1 export kassenbon-tracker-db --remote
+--output export/backup-JJJJ-MM-TT.sql` (Ordner `export/` ist per `.gitignore` ausgeschlossen).
+Wiederherstellungstest ohne Eingriff in die echte Datenbank: die SQL-Datei in eine lokale
+SQLite-Datei laden (z. B. mit `sqlite3` oder Python `executescript`) und Zeilenzahlen sowie
+Summen vergleichen; das gleiche Verfahren eignet sich, um neue Migrationen vorab zu testen.
+Neu: `npm test` führt die Tests der Rechenlogik (`worker/test/pack.test.js`) aus.
 
 ## Bekannte Betriebseigenheiten
 

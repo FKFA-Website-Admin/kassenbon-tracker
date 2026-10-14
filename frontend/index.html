@@ -368,6 +368,27 @@
   .plan-row-main { flex: 1; min-width: 0; }
   .plan-row-title { font-weight: 600; font-size: 15px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .plan-row-meta { color: var(--text-secondary); font-size: 13px; margin-top: 3px; }
+  .item-row-pack { display: grid; grid-template-columns: auto 84px 92px 1fr; gap: 6px; margin-top: 8px; align-items: center; }
+  .item-row-pack .pack-label { font-size: 12px; color: var(--text-secondary); }
+  .item-row-pack input, .item-row-pack select { min-height: 44px; padding: 0 8px; font-size: 13px; background: var(--card); }
+  .pack-origin { font-size: 11px; color: var(--text-secondary); line-height: 1.3; }
+  .pack-origin.warn { color: var(--warning); }
+  .seg { display: flex; gap: 6px; margin-bottom: 14px; }
+  .seg button { flex: 1; min-height: 44px; border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: var(--radius-button); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; padding: 0 6px; }
+  .seg button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .progress-bar { height: 8px; border-radius: 4px; background: var(--surface-alt); overflow: hidden; margin: 8px 0 4px; }
+  .progress-bar > div { height: 100%; background: var(--accent); }
+  .v2-row { padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .v2-row:last-child { border-bottom: none; }
+  .v2-row-title { font-weight: 600; font-size: 15px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .v2-row-meta { color: var(--text-secondary); font-size: 13px; margin-top: 3px; }
+  .v2-inputs { display: grid; grid-template-columns: 1fr 92px; gap: 6px; margin-top: 8px; }
+  .v2-inputs.price { grid-template-columns: 1fr 92px 1fr; }
+  .v2-inputs input, .v2-inputs select { min-height: 44px; padding: 0 8px; font-size: 14px; background: var(--card); width: 100%; box-sizing: border-box; }
+  .v2-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); margin-top: 8px; }
+  .v2-check input { width: 20px; height: 20px; min-height: 0; padding: 0; accent-color: var(--accent); flex-shrink: 0; }
+  .v2-cat { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-secondary); margin: 18px 0 2px; }
+  .v2-cat:first-child { margin-top: 0; }
   .plan-toggle { display: flex; align-items: center; gap: 10px; padding-top: 14px; font-size: 14px; color: var(--text-secondary); cursor: pointer; }
   .plan-toggle input { width: 20px; height: 20px; min-height: 0; padding: 0; accent-color: var(--accent); }
   .shop-item { padding: 12px 0; border-bottom: 1px solid var(--border); }
@@ -523,6 +544,7 @@
     </form>
 
     <div id="priceAlerts" style="display:none;"></div>
+    <div id="qtyHint" style="display:none;"></div>
   </section>
 
   <section id="tab-receipts" class="tab">
@@ -574,8 +596,42 @@
 
   <section id="tab-products" class="tab">
     <h1>Produkte</h1>
-    <p class="subtitle">Alle erfassten Artikel — Name, Marke und Kategorie lassen sich korrigieren.</p>
+    <p class="subtitle">Artikel, Packungsmengen und Marktpreise.</p>
 
+    <div class="seg" id="prodSeg">
+      <button type="button" data-view="list" class="active">Produktliste</button>
+      <button type="button" data-view="qty">Mengen</button>
+      <button type="button" data-view="prices">Marktpreise</button>
+    </div>
+
+    <div id="prodView-qty" style="display:none;">
+      <div class="card">
+        <h3>Mengen vervollständigen</h3>
+        <p class="card-hint">Für Preisvergleiche pro kg oder Liter braucht jeder Artikel seine Packungsmenge. Aktive Stammprodukte stehen oben. Es werden nie Mengen geraten – nur vorgeschlagen, bestätigen musst du.</p>
+        <div id="qtyProgress"></div>
+        <label class="field-label">Welche Produkte?</label>
+        <select id="qtyScope">
+          <option value="active">Aktive Stammprodukte</option>
+          <option value="recent">Auch in den letzten 12 Monaten gekaufte</option>
+          <option value="all">Alle</option>
+        </select>
+      </div>
+      <div class="card"><div id="qtyList"></div></div>
+    </div>
+
+    <div id="prodView-prices" style="display:none;">
+      <div class="card">
+        <h3>Marktpreise erfassen</h3>
+        <p class="card-hint">Preise direkt im Markt eintragen – auch ohne Bon. Neue Preise werden als Verlauf gespeichert, alte nicht überschrieben.</p>
+        <label class="field-label">Markt</label>
+        <select id="priceStore"></select>
+        <input id="priceSearch" placeholder="Produkt suchen …" style="margin-top:10px;">
+        <button type="button" class="secondary" id="btnPriceCsv" style="margin-top:12px;">Alle Marktpreise als CSV laden</button>
+      </div>
+      <div class="card"><div id="priceList"></div></div>
+    </div>
+
+    <div id="prodView-list">
     <div class="card">
       <input id="productsSearch" placeholder="Produkt suchen …">
     </div>
@@ -596,6 +652,7 @@
       <div id="productsResult"></div>
     </div>
     <div id="productEditWrap" style="display:none;"></div>
+    </div>
   </section>
 
   <section id="tab-planning" class="tab">
@@ -815,6 +872,57 @@ function itemCategoryOptionsHtml(selected) {
     ITEM_CATEGORIES.map((c) => `<option value="${c}" ${c === selected ? 'selected' : ''}>${c}</option>`).join('');
 }
 
+// ---------- Packungsmenge je Position (V2) ----------
+const PACK_UNITS = ['g', 'kg', 'ml', 'l', 'Stück'];
+function packUnitOptionsHtml(selected) {
+  return '<option value="">Einheit</option>' + PACK_UNITS.map((u) => `<option value="${u}" ${u === selected ? 'selected' : ''}>${u}</option>`).join('');
+}
+function packOriginText(source, status, hasValue) {
+  if (!hasValue) return 'Menge fehlt';
+  if (status === 'vorgeschlagen') return 'Vorschlag – bitte prüfen';
+  if (source === 'bontext') return 'aus Bontext';
+  if (source === 'produktstamm') return 'bekannte Packung';
+  return 'bestätigt';
+}
+// HTML der Packungszeile; item = { pack_qty, pack_unit, pack_source, pack_status }
+function packRowHtml(item) {
+  const has = item && item.pack_qty > 0 && item.pack_unit;
+  const warn = !has || item.pack_status === 'vorgeschlagen';
+  return `<div class="item-row-pack">
+      <span class="pack-label">Packung</span>
+      <input class="it-packqty" type="number" step="any" min="0" inputmode="decimal" placeholder="Menge" value="${has ? item.pack_qty : ''}">
+      <select class="it-packunit">${packUnitOptionsHtml(has ? item.pack_unit : '')}</select>
+      <span class="pack-origin ${warn ? 'warn' : ''}">${packOriginText(item && item.pack_source, item && item.pack_status, has)}</span>
+    </div>`;
+}
+// Verdrahtet die Packungszeile einer Position: jede Änderung durch dich gilt als manuell bestätigt.
+function wirePackRow(row, item) {
+  row.dataset.packSource = (item && item.pack_source) || '';
+  row.dataset.packStatus = (item && item.pack_status) || '';
+  const origin = row.querySelector('.pack-origin');
+  const touch = () => {
+    const q = parseFloat(row.querySelector('.it-packqty').value);
+    const u = row.querySelector('.it-packunit').value;
+    row.dataset.packSource = 'manuell';
+    row.dataset.packStatus = q > 0 && u ? 'bestaetigt' : 'offen';
+    origin.textContent = packOriginText('manuell', row.dataset.packStatus, q > 0 && !!u);
+    origin.classList.toggle('warn', !(q > 0 && u));
+  };
+  row.querySelector('.it-packqty').addEventListener('input', touch);
+  row.querySelector('.it-packunit').addEventListener('change', touch);
+}
+function readPackRow(row) {
+  const q = parseFloat(row.querySelector('.it-packqty').value);
+  const u = row.querySelector('.it-packunit').value;
+  if (!(q > 0) || !u) return { pack_qty: null, pack_unit: null, pack_source: null, pack_status: 'offen' };
+  return {
+    pack_qty: q,
+    pack_unit: u,
+    pack_source: row.dataset.packSource || 'manuell',
+    pack_status: row.dataset.packStatus || 'bestaetigt',
+  };
+}
+
 const ICON_INFO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01" stroke-linecap="round"/></svg>';
 const ICON_WARNING = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="M12 3.5 21.5 20h-19L12 3.5Z"/><path d="M12 10v4M12 17v.01" stroke-linecap="round"/></svg>';
 const ICON_SUCCESS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 5-5.5"/></svg>';
@@ -883,6 +991,31 @@ function renderPriceAlerts(alerts) {
   document.getElementById('btnDismissPriceAlerts').addEventListener('click', () => {
     el.style.display = 'none';
     el.innerHTML = '';
+  });
+}
+
+// Diskreter Hinweis nach dem Speichern, wenn Packungsmengen fehlen oder nur Vorschläge sind.
+function renderQtyHint(n) {
+  const el = document.getElementById('qtyHint');
+  if (!n) {
+    el.style.display = 'none';
+    el.innerHTML = '';
+    return;
+  }
+  el.style.display = 'block';
+  el.innerHTML = `
+    <div class="card">
+      ${notice('info', `${n} ${n === 1 ? 'Menge fehlt' : 'Mengen fehlen'} noch – für Preisvergleiche pro kg oder Liter. Du kannst sie jetzt ergänzen oder später.`)}
+      <div class="flex" style="margin-top:10px;">
+        <button type="button" class="secondary" id="btnQtyLater">Später</button>
+        <button type="button" class="primary" id="btnQtyNow">Jetzt ergänzen</button>
+      </div>
+    </div>`;
+  document.getElementById('btnQtyLater').addEventListener('click', () => renderQtyHint(0));
+  document.getElementById('btnQtyNow').addEventListener('click', () => {
+    renderQtyHint(0);
+    document.querySelector('[data-tab="tab-products"]').click();
+    setProdView('qty');
   });
 }
 
@@ -993,6 +1126,7 @@ fileInput.addEventListener('change', async () => {
   parseStatus.style.display = 'none';
   reviewForm.style.display = 'none';
   renderPriceAlerts(null);
+  renderQtyHint(0);
   const compressed = await compressImage(file);
   currentImage = { base64: compressed.base64, mediaType: compressed.mediaType };
   preview.src = compressed.previewUrl;
@@ -1024,8 +1158,10 @@ function addItemRow(item) {
       <input class="it-total" type="number" step="0.01" inputmode="decimal" placeholder="Summe" value="${item?.total_price ?? ''}">
       <select class="it-category">${itemCategoryOptionsHtml(item?.category || '')}</select>
     </div>
+    ${packRowHtml(item)}
   `;
   row.querySelector('button').addEventListener('click', () => row.remove());
+  wirePackRow(row, item);
   itemsEditor.appendChild(row);
 }
 
@@ -1076,6 +1212,7 @@ reviewForm.addEventListener('submit', async (ev) => {
         category: row.querySelector('.it-category').value || null,
         canonical_name: nameUnchanged ? row.dataset.canonicalName || null : null,
         brand: nameUnchanged ? row.dataset.brand || null : null,
+        ...readPackRow(row),
       };
     });
     const result = await saveReceiptWithDuplicateCheck({
@@ -1095,6 +1232,7 @@ reviewForm.addEventListener('submit', async (ev) => {
     resetCaptureCard();
     showToast('Bon gespeichert.', 'success');
     renderPriceAlerts(result?.price_alerts);
+    renderQtyHint(result?.quantities_missing);
   } catch (e) {
     if (e.message === 'Speichern abgebrochen.') return;
     showToast(friendlyError('save', e), 'danger');
@@ -1152,7 +1290,8 @@ function renderReceiptView(id, receipt) {
   const itemsRows = receipt.items
     .map((it) => {
       const typeLabel = it.item_type && it.item_type !== 'product' ? (ITEM_TYPE_LABELS[it.item_type] || '') : '';
-      const subtitle = typeLabel || it.category || '';
+      const packTxt = it.pack_qty > 0 && it.pack_unit ? `${String(it.pack_qty).replace('.', ',')} ${it.pack_unit}${it.pack_status === 'vorgeschlagen' ? ' (Vorschlag)' : ''}` : '';
+      const subtitle = [typeLabel || it.category || '', packTxt].filter(Boolean).join(' · ');
       return `<tr><td>${it.name}${subtitle ? `<br><span class="muted" style="font-size:12px;">${subtitle}</span>` : ''}</td><td class="num">${it.quantity}</td><td class="num">${fmtMoney(it.total_price, receipt.currency)}</td></tr>`;
     })
     .join('');
@@ -1210,6 +1349,7 @@ function renderReceiptEditForm(id, receipt) {
         <input class="it-total" type="number" step="0.01" inputmode="decimal" placeholder="Summe" value="${it.total_price ?? ''}">
         <select class="it-category">${itemCategoryOptionsHtml(it.category || '')}</select>
       </div>
+      ${packRowHtml(it)}
     </div>`;
   detailEl.innerHTML = `
     <span class="back-link" id="backToView">
@@ -1253,13 +1393,16 @@ function renderReceiptEditForm(id, receipt) {
     </form>
   `;
   const editItemsEditor = document.getElementById('editItemsEditor');
-  editItemsEditor.querySelectorAll('.item-row-block button').forEach((btn) =>
-    btn.addEventListener('click', () => btn.closest('.item-row-block').remove())
-  );
+  editItemsEditor.querySelectorAll('.item-row-block').forEach((row, idx) => {
+    row.querySelector('button').addEventListener('click', () => row.remove());
+    wirePackRow(row, receipt.items[idx]);
+  });
   document.getElementById('btnAddEditItem').addEventListener('click', () => {
     editItemsEditor.insertAdjacentHTML('beforeend', itemRowHtml({}));
     const rows = editItemsEditor.querySelectorAll('.item-row-block');
-    rows[rows.length - 1].querySelector('button').addEventListener('click', (e) => e.target.closest('.item-row-block').remove());
+    const last = rows[rows.length - 1];
+    last.querySelector('button').addEventListener('click', () => last.remove());
+    wirePackRow(last, null);
   });
   document.getElementById('backToView').addEventListener('click', () => renderReceiptView(id, receipt));
   document.getElementById('editForm').addEventListener('submit', async (ev) => {
@@ -1274,6 +1417,7 @@ function renderReceiptEditForm(id, receipt) {
         unit_price: row.querySelector('.it-unit').value ? parseFloat(row.querySelector('.it-unit').value) : null,
         total_price: parseFloat(row.querySelector('.it-total').value) || 0,
         category: row.querySelector('.it-category').value || null,
+        ...readPackRow(row),
       }));
       const { receipt: updated } = await apiSend('PUT', '/api/receipts/' + id, {
         store_name: form.store_name.value,
@@ -2046,15 +2190,25 @@ function renderProductEditForm(product) {
             <option ${product.package_unit === 'kg' ? 'selected' : ''}>kg</option>
             <option ${product.package_unit === 'ml' ? 'selected' : ''}>ml</option>
             <option ${product.package_unit === 'l' ? 'selected' : ''}>l</option>
+            <option ${product.package_unit === 'Stück' ? 'selected' : ''}>Stück</option>
           </select>
         </div>
       </div>
+      <label class="field-label">Bio</label>
+      <select name="bio_status">
+        <option value="" ${!product.bio_status ? 'selected' : ''}>Ungeklärt</option>
+        <option value="ja" ${product.bio_status === 'ja' ? 'selected' : ''}>Ja</option>
+        <option value="nein" ${product.bio_status === 'nein' ? 'selected' : ''}>Nein</option>
+      </select>
+      ${product.bio_suggestion === 'ja' ? '<p class="card-hint" style="margin-top:6px;">Der Name deutet auf Bio hin. <button type="button" class="text-btn" id="btnBioYes" style="padding:0;">Als Bio übernehmen</button></p>' : ''}
       <div class="flex" style="margin-top:20px;">
         <button type="button" class="secondary" id="btnCancelProductEdit">Abbrechen</button>
         <button type="submit" class="primary">Speichern</button>
       </div>
     </form>
   `;
+  const btnBioYes = document.getElementById('btnBioYes');
+  if (btnBioYes) btnBioYes.addEventListener('click', () => { document.querySelector('#productEditForm [name="bio_status"]').value = 'ja'; });
   document.getElementById('btnCancelProductEdit').addEventListener('click', () => {
     wrap.style.display = 'none';
     wrap.innerHTML = '';
@@ -2071,6 +2225,7 @@ function renderProductEditForm(product) {
         category: form.category.value || null,
         package_size: form.package_size.value || null,
         package_unit: form.package_unit.value || null,
+        bio_status: form.bio_status.value || null,
       });
       wrap.style.display = 'none';
       wrap.innerHTML = '';
@@ -2083,6 +2238,269 @@ function renderProductEditForm(product) {
   });
   wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+
+// ---------- Produkte: Umschalter, Mengen vervollständigen, Marktpreise (V2) ----------
+function setProdView(view) {
+  document.querySelectorAll('#prodSeg button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+  ['list', 'qty', 'prices'].forEach((v) => {
+    document.getElementById('prodView-' + v).style.display = v === view ? 'block' : 'none';
+  });
+  if (view === 'qty') loadQuantities();
+  if (view === 'prices') loadPriceView();
+}
+document.querySelectorAll('#prodSeg button').forEach((b) => b.addEventListener('click', () => setProdView(b.dataset.view)));
+
+function isoToDe(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : '';
+}
+function fmtPackTxt(qty, unit) {
+  return qty > 0 && unit ? `${String(Math.round(qty * 1000) / 1000).replace('.', ',')} ${unit}` : '';
+}
+function bioBadgeHtml(status, suggestion) {
+  if (status === 'ja') return '<span class="badge badge-ok">Bio</span>';
+  if (status === 'nein') return '<span class="badge badge-muted">nicht Bio</span>';
+  if (suggestion === 'ja') return '<span class="badge badge-muted">Bio? (Vorschlag)</span>';
+  return '';
+}
+const SPINNER_HTML = '<div class="status"><span class="spinner"></span>Lade …</div>';
+
+// ----- Mengen vervollständigen -----
+async function loadQuantities(quiet) {
+  const listEl = document.getElementById('qtyList');
+  if (!quiet) listEl.innerHTML = SPINNER_HTML;
+  try {
+    const scope = document.getElementById('qtyScope').value;
+    const d = await apiGet('/api/quantities/open?scope=' + scope + '&limit=60');
+    const pct = d.progress.total ? Math.round((d.progress.resolved / d.progress.total) * 100) : 0;
+    document.getElementById('qtyProgress').innerHTML =
+      `<p style="margin:12px 0 0;"><strong>${d.progress.resolved} von ${d.progress.total}</strong> aktiven Stammprodukten vergleichbar</p>` +
+      `<div class="progress-bar"><div style="width:${pct}%"></div></div>`;
+    renderQtyList(d);
+  } catch (e) {
+    listEl.innerHTML = notice('warning', friendlyError('load', e));
+  }
+}
+document.getElementById('qtyScope').addEventListener('change', () => loadQuantities());
+
+function renderQtyList(d) {
+  const listEl = document.getElementById('qtyList');
+  if (!d.rows.length) {
+    listEl.innerHTML = '<p class="muted">Alles erledigt – für diese Auswahl fehlen keine Mengen.</p>';
+    return;
+  }
+  const originLabel = { bontext: 'aus dem Bontext', produktstamm: 'bekannte Standardpackung', manuell: 'von dir eingegeben', verifiziert: 'verifiziert' };
+  listEl.innerHTML =
+    d.rows
+      .map((r) => {
+        const sug = r.suggestion;
+        const sugTxt = sug
+          ? `${sug.status === 'bestaetigt' ? 'Bestätigt' : 'Vorschlag'}: ${originLabel[sug.origin] || sug.origin}`
+          : 'Kein Vorschlag – bitte die Packungsgröße vom Produkt ablesen';
+        return `<div class="v2-row" data-pid="${r.product_id}" data-iid="${r.item_id || ''}">
+          <div class="v2-row-title">${escHtml(r.name)} ${r.brand ? `<span class="badge badge-muted">${escHtml(r.brand)}</span>` : ''} ${bioBadgeHtml(r.bio_status, r.bio_suggestion)}</div>
+          <div class="v2-row-meta">Zuletzt: „${escHtml(r.last_item_text || '')}“ · ${escHtml(r.last_store || '')} · ${fmtMoney(r.last_price)}${r.weighed ? ' (lose Ware)' : ''}<br>${r.purchases_12m}× in 12 Monaten gekauft · ${r.n_open} von ${r.n_items} Bons ohne bestätigte Menge</div>
+          <div class="v2-inputs">
+            <input class="q-qty" type="number" step="any" min="0" inputmode="decimal" placeholder="Menge" value="${sug ? sug.qty : ''}">
+            <select class="q-unit">${packUnitOptionsHtml(sug ? sug.unit : '')}</select>
+          </div>
+          <div class="pack-origin ${sug && sug.status === 'bestaetigt' ? '' : 'warn'}" style="margin-top:4px;">${sugTxt}</div>
+          <label class="v2-check"><input type="checkbox" class="q-remember" checked> für diese Variante merken (gilt auch für ältere Bons)</label>
+          <button type="button" class="secondary q-save" style="margin-top:8px;">Menge bestätigen</button>
+        </div>`;
+      })
+      .join('') +
+    (d.total_open > d.rows.length ? `<p class="muted" style="margin-top:12px;">${d.total_open - d.rows.length} weitere – erst die obigen erledigen.</p>` : '');
+}
+document.getElementById('qtyList').addEventListener('click', async (ev) => {
+  const btn = ev.target.closest('.q-save');
+  if (!btn) return;
+  const row = btn.closest('.v2-row');
+  const qty = parseFloat(row.querySelector('.q-qty').value);
+  const unit = row.querySelector('.q-unit').value;
+  if (!(qty > 0) || !unit) {
+    showToast('Bitte Menge und Einheit angeben.', 'danger');
+    return;
+  }
+  btn.disabled = true;
+  try {
+    const res = await apiSend('POST', '/api/quantities/confirm', {
+      product_id: parseInt(row.dataset.pid, 10),
+      item_id: row.dataset.iid ? parseInt(row.dataset.iid, 10) : null,
+      pack_qty: qty,
+      pack_unit: unit,
+      remember: row.querySelector('.q-remember').checked,
+    });
+    showToast(`${res.updated_items} ${res.updated_items === 1 ? 'Position' : 'Positionen'} aktualisiert${res.skipped_items ? `, ${res.skipped_items} blieben offen (Preis weicht stark ab)` : ''}.`, 'success');
+    loadQuantities(true);
+  } catch (e) {
+    showToast(friendlyError('save', e), 'danger');
+    btn.disabled = false;
+  }
+});
+
+// ----- Marktpreise erfassen -----
+let priceRowsCache = [];
+let priceStoresLoaded = false;
+const PRICE_STORE_KEY = 'bonreader.pricestore.v1';
+
+async function loadPriceView() {
+  const sel = document.getElementById('priceStore');
+  const listEl = document.getElementById('priceList');
+  try {
+    if (!priceStoresLoaded) {
+      const { stores } = await apiGet('/api/stores');
+      const sorted = [...stores].sort(
+        (a, b) => Number(b.category === 'Supermarkt') - Number(a.category === 'Supermarkt') || (b.receipt_count || 0) - (a.receipt_count || 0)
+      );
+      sel.innerHTML = sorted.map((s) => `<option value="${s.id}">${escHtml(s.name)} · ${escHtml((s.address || '').slice(0, 34))}</option>`).join('');
+      let saved = null;
+      try { saved = localStorage.getItem(PRICE_STORE_KEY); } catch (_) {}
+      if (saved && sorted.some((s) => String(s.id) === saved)) sel.value = saved;
+      priceStoresLoaded = true;
+    }
+    listEl.innerHTML = SPINNER_HTML;
+    const d = await apiGet('/api/prices/market-list?store_id=' + sel.value);
+    priceRowsCache = d.rows;
+    renderPriceList();
+  } catch (e) {
+    listEl.innerHTML = notice('warning', friendlyError('load', e));
+  }
+}
+document.getElementById('priceStore').addEventListener('change', (ev) => {
+  try { localStorage.setItem(PRICE_STORE_KEY, ev.target.value); } catch (_) {}
+  loadPriceView();
+});
+document.getElementById('priceSearch').addEventListener('input', () => renderPriceList());
+
+function renderPriceList() {
+  const listEl = document.getElementById('priceList');
+  const q = document.getElementById('priceSearch').value.trim().toLowerCase();
+  const rows = priceRowsCache.filter((r) => !q || `${r.name} ${r.brand || ''}`.toLowerCase().includes(q));
+  if (!rows.length) {
+    listEl.innerHTML = '<p class="muted">Keine Produkte gefunden.</p>';
+    return;
+  }
+  let lastCat = '__none__';
+  listEl.innerHTML = rows
+    .map((r) => {
+      let head = '';
+      const cat = r.category || 'Ohne Kategorie';
+      if (cat !== lastCat) {
+        head = `<div class="v2-cat">${escHtml(cat)}</div>`;
+        lastCat = cat;
+      }
+      const c = r.current;
+      let cur = '<span class="muted">Bei diesem Markt noch kein Preis bekannt</span>';
+      if (c) {
+        const bonSrc = c.source === 'bon' ? 'Bon' : c.is_offer ? 'Angebot' : 'erfasst';
+        const base = c.base_price != null ? ` (${fmtMoney(c.base_price)}/${c.base_unit})` : '';
+        const packTxt = fmtPackTxt(c.pack_qty, c.pack_unit);
+        cur = `Aktuell: ${fmtMoney(c.price)}${packTxt ? ' / ' + packTxt : ' · Menge unbekannt'}${base} · ${bonSrc} ${isoToDe(c.observed_at)}` +
+          `${c.stale ? ' <span class="badge badge-warning">veraltet</span>' : ''}${c.offer_expired ? ' <span class="badge badge-muted">Angebot abgelaufen</span>' : ''}`;
+      }
+      return `${head}<div class="v2-row" data-pid="${r.product_id}">
+        <div class="v2-row-title">${escHtml(r.name)} ${r.brand ? `<span class="badge badge-muted">${escHtml(r.brand)}</span>` : ''} ${bioBadgeHtml(r.bio_status, r.bio_suggestion)}</div>
+        <div class="v2-row-meta">${cur}</div>
+        <button type="button" class="text-btn p-open" style="padding-left:0;">Preis erfassen</button>
+        <div class="p-form"></div>
+      </div>`;
+    })
+    .join('');
+}
+
+document.getElementById('priceList').addEventListener('click', async (ev) => {
+  const open = ev.target.closest('.p-open');
+  if (open) {
+    const row = open.closest('.v2-row');
+    const form = row.querySelector('.p-form');
+    if (form.innerHTML) {
+      form.innerHTML = '';
+      open.textContent = 'Preis erfassen';
+      return;
+    }
+    const r = priceRowsCache.find((x) => String(x.product_id) === row.dataset.pid);
+    const c = r.current;
+    const pq = c && c.pack_qty ? c.pack_qty : r.default_pack ? r.default_pack.qty : '';
+    const pu = c && c.pack_unit ? c.pack_unit : r.default_pack ? r.default_pack.unit : '';
+    const bio = (c && c.bio_status) || r.bio_status || (r.bio_suggestion === 'ja' ? 'ja' : 'ungeklaert');
+    form.innerHTML = `
+      <div class="v2-inputs price">
+        <input class="p-qty" type="number" step="any" min="0" inputmode="decimal" placeholder="Menge" value="${pq}">
+        <select class="p-unit">${packUnitOptionsHtml(pu)}</select>
+        <input class="p-price" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Preis €">
+      </div>
+      <div class="v2-inputs" style="grid-template-columns: 1fr 1fr; align-items:center;">
+        <select class="p-bio">
+          <option value="ungeklaert" ${bio === 'ungeklaert' ? 'selected' : ''}>Bio: ungeklärt</option>
+          <option value="ja" ${bio === 'ja' ? 'selected' : ''}>Bio: ja</option>
+          <option value="nein" ${bio === 'nein' ? 'selected' : ''}>Bio: nein</option>
+        </select>
+        <label class="v2-check" style="margin:0;"><input type="checkbox" class="p-offer"> Angebot</label>
+      </div>
+      <div class="p-offer-wrap" style="display:none; margin-top:6px;"><input class="p-offer-until" type="date" style="width:100%; min-height:44px; box-sizing:border-box;" aria-label="Angebot gültig bis"><span class="muted" style="font-size:12px;">Gültig bis (optional)</span></div>
+      <input class="p-alt" placeholder="Andere Marke / Eigenmarke (optional)" style="margin-top:8px; width:100%; box-sizing:border-box;">
+      <input class="p-note" placeholder="Bemerkung (optional)" style="margin-top:8px; width:100%; box-sizing:border-box;">
+      <button type="button" class="primary p-save" style="margin-top:10px;">Preis speichern</button>`;
+    form.querySelector('.p-offer').addEventListener('change', (e) => {
+      form.querySelector('.p-offer-wrap').style.display = e.target.checked ? 'block' : 'none';
+    });
+    open.textContent = 'Schließen';
+    form.querySelector('.p-price').focus();
+    return;
+  }
+  const save = ev.target.closest('.p-save');
+  if (!save) return;
+  const row = save.closest('.v2-row');
+  const form = row.querySelector('.p-form');
+  const qty = parseFloat(form.querySelector('.p-qty').value);
+  const unit = form.querySelector('.p-unit').value;
+  const price = parseFloat(form.querySelector('.p-price').value);
+  if (!(qty > 0) || !unit || !(price > 0)) {
+    showToast('Bitte Menge, Einheit und Preis angeben.', 'danger');
+    return;
+  }
+  const alt = form.querySelector('.p-alt').value.trim();
+  const offer = form.querySelector('.p-offer').checked;
+  save.disabled = true;
+  try {
+    await apiSend('POST', '/api/prices', {
+      store_id: parseInt(document.getElementById('priceStore').value, 10),
+      ...(alt ? { name: alt, alt_for_product_id: parseInt(row.dataset.pid, 10) } : { product_id: parseInt(row.dataset.pid, 10) }),
+      pack_qty: qty,
+      pack_unit: unit,
+      price,
+      bio_status: form.querySelector('.p-bio').value,
+      is_offer: offer,
+      offer_until: offer ? form.querySelector('.p-offer-until').value || null : null,
+      note: form.querySelector('.p-note').value.trim() || null,
+    });
+    showToast('Preis gespeichert.', 'success');
+    const scrollY = window.scrollY;
+    await loadPriceView();
+    window.scrollTo(0, scrollY);
+  } catch (e) {
+    showToast(friendlyError('save', e), 'danger');
+    save.disabled = false;
+  }
+});
+
+document.getElementById('btnPriceCsv').addEventListener('click', async () => {
+  try {
+    const r = await fetch(API + '/api/prices/export.csv');
+    if (!r.ok) throw new Error(r.statusText);
+    const blob = await r.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'marktpreise.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  } catch (e) {
+    showToast(friendlyError('load', e), 'danger');
+  }
+});
 
 // ---------- Einkaufsplanung ----------
 const PLAN_KEY = 'bonreader.plan.v1';
