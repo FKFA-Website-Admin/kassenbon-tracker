@@ -1,46 +1,47 @@
-<svg viewBox="0 0 400 900" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
-  <rect width="400" height="900" fill="#FAFAF8"/>
+<svg viewBox="0 0 400 1230" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+  <rect width="400" height="1230" fill="#FAFAF8"/>
   <text x="20" y="34" font-size="22" font-weight="700" fill="#1C1D1F">Auswertung</text>
   <text x="20" y="54" font-size="12" fill="#65686D">Deine Ausgaben auf einen Blick.</text>
 
-  <!-- Filter card -->
-  <rect x="16" y="70" width="368" height="150" rx="16" fill="#FFFFFF" stroke="#E4E6E3"/>
-  <text x="32" y="94" font-size="13" font-weight="700" fill="#1C1D1F">① Filter</text>
-  <rect x="32" y="106" width="160" height="34" rx="10" fill="#F3F4F2" stroke="#E4E6E3"/>
-  <text x="42" y="128" font-size="11" fill="#1C1D1F">Zeitraum: Monat ▾</text>
-  <rect x="200" y="106" width="152" height="34" rx="10" fill="#F3F4F2" stroke="#E4E6E3"/>
-  <text x="210" y="128" font-size="11" fill="#1C1D1F">Juli 2026</text>
-  <rect x="32" y="150" width="160" height="34" rx="10" fill="#F3F4F2" stroke="#E4E6E3"/>
-  <text x="42" y="172" font-size="11" fill="#1C1D1F">Markt: Alle Märkte ▾</text>
-  <rect x="200" y="150" width="152" height="34" rx="10" fill="#F3F4F2" stroke="#E4E6E3"/>
-  <text x="210" y="172" font-size="11" fill="#1C1D1F">Kategorie: Alle ▾</text>
-  <text x="32" y="204" font-size="11" fill="#0B4E5E" font-weight="600">Filter zurücksetzen</text>
+  <!-- ① Filter -->
+  <text x="20" y="84" font-size="13" font-weight="700" fill="#1C1D1F">① Filter (wirkt auf alles bis auf den Preisvergleich)</text>
+  <rect x="16" y="94" width="368" height="206" rx="16" fill="#FFFFFF" stroke="#E4E6E3"/>
+  <text x="32" y="116" font-size="13" font-weight="700" fill="#1C1D1F">Filter</text>
+  <text x="32" y="132" font-size="9.5" fill="#65686D">Wirkt auf die Kennzahlenkarten und alle Auswertungen unten …</text>
+  <rect x="32" y="142" width="150" height="32" rx="10" fill="#F3F4F2" stroke="#E4E6E3"/>
+  <text x="42" y="163" font-size="11" fill="#1C1D1F">Zeitraum: Monat ▾</text>
+  <rect x="192" y="142" width="160" height="32" rx="10" fill="#F3F4F2" stroke="#E4E6E3"/>
+  <text x="202" y="163" font-size="11" fill="#1C1D1F">Oktober 2026</text>
+  <rect x="32" y="182" width="320" height="32" rx="10" fill="#F3F4F2" stroke="#E4E6E3"/>
+  <text x="42" y="203" font-size="11" fill="#1C1D1F">Vergleichszeitraum: Vormonat ▾</text>
+  <rect x="32" y="222" width="150" height="32" rx="10" fill="#F3F4F2" stroke="#E4E6E3"/>
+  <text x="42" y="243" font-size="11" fill="#1C1D1F">Markt: Alle Märkte ▾</text>
+  <rect x="192" y="222" width="160" height="32" rx="10" fill="#F3F4F2" stroke="#E4E6E3"/>
+  <text x="202" y="243" font-size="11" fill="#1C1D1F">Kategorie: Alle ▾</text>
+  <text x="32" y="282" font-size="11" fill="#0B4E5E" font-weight="600">Filter zurücksetzen</text>
 
-  <!-- KPI tiles -->
-  <text x="20" y="240" font-size="13" font-weight="700" fill="#1C1D1F">② Kennzahlenkarten</text>
-  <rect x="16" y="250" width="178" height="80" rx="14" fill="#FFFFFF" stroke="#E4E6E3"/>
-  <text x="28" y="270" font-size="10.5" fill="#65686D">Gesamtausgaben</text>
-  <text x="28" y="294" font-size="18" font-weight="700" fill="#1C1D1F">283,23 €</text>
-  <text x="28" y="312" font-size="9.5" fill="#C0362C">+31,41 € · +12,5 % ggü. Vormonat</text>
+  <!-- ② KPI -->
+  <text x="20" y="324" font-size="13" font-weight="700" fill="#1C1D1F">② Kennzahlenkarten</text>
+  <rect x="16" y="334" width="178" height="80" rx="14" fill="#FFFFFF" stroke="#E4E6E3"/>
+  <text x="28" y="354" font-size="10.5" fill="#65686D">Gesamtausgaben</text>
+  <text x="28" y="378" font-size="18" font-weight="700" fill="#1C1D1F">283,23 €</text>
+  <text x="28" y="396" font-size="9.5" fill="#C0362C">+31,41 € · +12,5 % ggü. Vormonat</text>
+  <rect x="206" y="334" width="178" height="80" rx="14" fill="#FFFFFF" stroke="#E4E6E3"/>
+  <text x="218" y="354" font-size="10.5" fill="#65686D">Anzahl Einkäufe</text>
+  <text x="218" y="378" font-size="18" font-weight="700" fill="#1C1D1F">12</text>
+  <text x="218" y="396" font-size="9.5" fill="#65686D">Genauso viele wie im Vormonat</text>
+  <rect x="16" y="422" width="178" height="80" rx="14" fill="#FFFFFF" stroke="#E4E6E3"/>
+  <text x="28" y="442" font-size="10.5" fill="#65686D">Ø Bon</text>
+  <text x="28" y="466" font-size="18" font-weight="700" fill="#1C1D1F">23,60 €</text>
+  <text x="28" y="484" font-size="9.5" fill="#65686D">Median 13,18 €</text>
+  <rect x="206" y="422" width="178" height="80" rx="14" fill="#FFFFFF" stroke="#E4E6E3"/>
+  <text x="218" y="442" font-size="10.5" fill="#65686D">Positionen je Bon</text>
+  <text x="218" y="466" font-size="18" font-weight="700" fill="#1C1D1F">6,2</text>
 
-  <rect x="206" y="250" width="178" height="80" rx="14" fill="#FFFFFF" stroke="#E4E6E3"/>
-  <text x="218" y="270" font-size="10.5" fill="#65686D">Anzahl Einkäufe</text>
-  <text x="218" y="294" font-size="18" font-weight="700" fill="#1C1D1F">12</text>
-  <text x="218" y="312" font-size="9.5" fill="#65686D">Genauso viele wie im Vormonat</text>
-
-  <rect x="16" y="338" width="178" height="80" rx="14" fill="#FFFFFF" stroke="#E4E6E3"/>
-  <text x="28" y="358" font-size="10.5" fill="#65686D">Ø Bon</text>
-  <text x="28" y="382" font-size="18" font-weight="700" fill="#1C1D1F">23,60 €</text>
-  <text x="28" y="400" font-size="9.5" fill="#65686D">Median 13,18 €</text>
-
-  <rect x="206" y="338" width="178" height="80" rx="14" fill="#FFFFFF" stroke="#E4E6E3"/>
-  <text x="218" y="358" font-size="10.5" fill="#65686D">Positionen je Bon</text>
-  <text x="218" y="382" font-size="18" font-weight="700" fill="#1C1D1F">6,2</text>
-
-  <!-- chart -->
-  <text x="20" y="446" font-size="13" font-weight="700" fill="#1C1D1F">③ Ausgabenverlauf</text>
-  <rect x="16" y="456" width="368" height="130" rx="16" fill="#FFFFFF" stroke="#E4E6E3"/>
-  <g transform="translate(32,470)">
+  <!-- ③ Verlauf -->
+  <text x="20" y="534" font-size="13" font-weight="700" fill="#1C1D1F">③ Ausgabenverlauf (nicht bei Zeitraum „Monat")</text>
+  <rect x="16" y="544" width="368" height="130" rx="16" fill="#FFFFFF" stroke="#E4E6E3"/>
+  <g transform="translate(32,558)">
     <rect x="0" y="70" width="24" height="30" rx="3" fill="#0B4E5E"/>
     <rect x="32" y="50" width="24" height="50" rx="3" fill="#0B4E5E"/>
     <rect x="64" y="30" width="24" height="70" rx="3" fill="#0B4E5E"/>
@@ -52,32 +53,47 @@
     <rect x="256" y="65" width="24" height="35" rx="3" fill="#F3F4F2"/>
     <rect x="288" y="65" width="24" height="35" rx="3" fill="#F3F4F2"/>
   </g>
-  <text x="200" y="600" text-anchor="middle" font-size="9.5" fill="#65686D">Jan   Feb   Mär   Apr   Mai   Jun   Jul   Aug   Sep   Okt</text>
+  <text x="200" y="688" text-anchor="middle" font-size="9.5" fill="#65686D">Jan   Feb   Mär   Apr   Mai   Jun   Jul   Aug   Sep   Okt</text>
 
-  <!-- tables -->
-  <text x="20" y="626" font-size="13" font-weight="700" fill="#1C1D1F">④ Ausgaben pro Markt / Kategorie</text>
-  <rect x="16" y="636" width="368" height="110" rx="16" fill="#FFFFFF" stroke="#E4E6E3"/>
-  <text x="30" y="658" font-size="10.5" fill="#65686D" font-weight="600">Markt</text>
-  <text x="270" y="658" font-size="10.5" fill="#65686D" font-weight="600">Bons</text>
-  <text x="330" y="658" font-size="10.5" fill="#65686D" font-weight="600">Summe</text>
-  <line x1="30" y1="666" x2="368" y2="666" stroke="#E4E6E3"/>
-  <text x="30" y="686" font-size="11" fill="#1C1D1F">EDEKA Hasan Colak e.K.</text>
-  <text x="272" y="686" font-size="11" fill="#1C1D1F">95</text>
-  <text x="325" y="686" font-size="11" fill="#1C1D1F">2.657,48 €</text>
-  <text x="30" y="710" font-size="11" fill="#1C1D1F">famila Ahrensburg</text>
-  <text x="278" y="710" font-size="11" fill="#1C1D1F">8</text>
-  <text x="325" y="710" font-size="11" fill="#1C1D1F">112,69 €</text>
-  <text x="30" y="734" font-size="11" fill="#65686D">… weitere Märkte</text>
+  <!-- ④ Ausgaben pro Markt -->
+  <text x="20" y="714" font-size="13" font-weight="700" fill="#1C1D1F">④ Ausgaben pro Markt — nur Supermärkte, antippbar</text>
+  <rect x="16" y="724" width="368" height="140" rx="16" fill="#FFFFFF" stroke="#E4E6E3"/>
+  <text x="30" y="744" font-size="9.5" fill="#65686D">Nur Supermärkte, unabhängig vom Kategorie-Filter oben. Zum Aufschlüsseln …</text>
+  <text x="30" y="768" font-size="10.5" fill="#65686D" font-weight="600">Markt</text>
+  <text x="270" y="768" font-size="10.5" fill="#65686D" font-weight="600">Bons</text>
+  <text x="330" y="768" font-size="10.5" fill="#65686D" font-weight="600">Summe</text>
+  <line x1="30" y1="775" x2="368" y2="775" stroke="#E4E6E3"/>
+  <rect x="22" y="781" width="356" height="26" rx="8" fill="rgba(11,78,94,0.08)"/>
+  <text x="30" y="799" font-size="11" fill="#1C1D1F">EDEKA Hasan Colak e.K.</text>
+  <text x="272" y="799" font-size="11" fill="#1C1D1F">95</text>
+  <text x="325" y="799" font-size="11" fill="#1C1D1F">2.657,48 €</text>
+  <text x="30" y="824" font-size="11" fill="#1C1D1F">famila Ahrensburg</text>
+  <text x="278" y="824" font-size="11" fill="#1C1D1F">8</text>
+  <text x="325" y="824" font-size="11" fill="#1C1D1F">112,69 €</text>
+  <text x="30" y="850" font-size="11" fill="#65686D">… Tipp auf einen Markt → Lebensmittel-Kategorien ↓</text>
 
-  <!-- Letzte Einkäufe -->
-  <text x="20" y="772" font-size="13" font-weight="700" fill="#1C1D1F">⑤ Letzte Einkäufe (mit Status)</text>
-  <rect x="16" y="782" width="368" height="100" rx="16" fill="#FFFFFF" stroke="#E4E6E3"/>
-  <text x="30" y="804" font-size="11" fill="#1C1D1F">14.07.2026 · EDEKA</text>
-  <text x="300" y="804" font-size="11" fill="#1C1D1F">7,17 €</text>
-  <rect x="30" y="812" width="66" height="18" rx="9" fill="#E9F5EF"/>
-  <text x="63" y="825" text-anchor="middle" font-size="9" fill="#1C7C4C" font-weight="600">vollständig</text>
-  <text x="30" y="850" font-size="11" fill="#1C1D1F">08.07.2026 · famila</text>
-  <text x="290" y="850" font-size="11" fill="#1C1D1F">18,79 €</text>
-  <rect x="30" y="858" width="130" height="18" rx="9" fill="#FBF0E2"/>
-  <text x="95" y="871" text-anchor="middle" font-size="9" fill="#B45309" font-weight="600">Abweichung 0,60 €</text>
+  <!-- ⑤ Lebensmittel-Kategorien -->
+  <text x="20" y="890" font-size="13" font-weight="700" fill="#1C1D1F">⑤ Lebensmittel-Kategorien (für den gewählten Markt)</text>
+  <rect x="16" y="900" width="368" height="80" rx="16" fill="#FFFFFF" stroke="#E4E6E3"/>
+  <text x="30" y="924" font-size="11" fill="#1C1D1F">Obst &amp; Gemüse</text><text x="325" y="924" font-size="11" fill="#1C1D1F">574,02 €</text>
+  <text x="30" y="946" font-size="11" fill="#1C1D1F">Milchprodukte &amp; Eier</text><text x="325" y="946" font-size="11" fill="#1C1D1F">484,54 €</text>
+  <text x="30" y="968" font-size="11" fill="#65686D">… weitere Kategorien</text>
+
+  <!-- ⑥ Letzte Einkäufe -->
+  <text x="20" y="1010" font-size="13" font-weight="700" fill="#1C1D1F">⑥ Letzte Einkäufe (mit Status)</text>
+  <rect x="16" y="1020" width="368" height="88" rx="16" fill="#FFFFFF" stroke="#E4E6E3"/>
+  <text x="30" y="1042" font-size="11" fill="#1C1D1F">14.07.2026 · EDEKA</text><text x="320" y="1042" font-size="11" fill="#1C1D1F">7,17 €</text>
+  <rect x="30" y="1049" width="66" height="17" rx="9" fill="#E9F5EF"/>
+  <text x="63" y="1061" text-anchor="middle" font-size="9" fill="#1C7C4C" font-weight="600">vollständig</text>
+  <text x="30" y="1086" font-size="11" fill="#1C1D1F">08.07.2026 · famila</text><text x="312" y="1086" font-size="11" fill="#1C1D1F">18,79 €</text>
+  <rect x="150" y="1073" width="128" height="17" rx="9" fill="#FBF0E2"/>
+  <text x="214" y="1085" text-anchor="middle" font-size="9" fill="#B45309" font-weight="600">Abweichung 0,60 €</text>
+
+  <!-- ⑦ Preisvergleich -->
+  <text x="20" y="1138" font-size="13" font-weight="700" fill="#1C1D1F">⑦ Preisvergleich · ⑧ Märkte zusammenführen (ganz unten)</text>
+  <rect x="16" y="1148" width="368" height="64" rx="16" fill="#FFFFFF" stroke="#E4E6E3"/>
+  <rect x="30" y="1162" width="214" height="36" rx="10" fill="#F3F4F2" stroke="#E4E6E3"/>
+  <text x="42" y="1185" font-size="11" fill="#65686D">z. B. Milch</text>
+  <rect x="254" y="1162" width="116" height="36" rx="10" fill="#0B4E5E"/>
+  <text x="312" y="1185" text-anchor="middle" font-size="12" fill="#FFFFFF" font-weight="600">Vergleichen</text>
 </svg>

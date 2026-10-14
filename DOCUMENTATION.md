@@ -56,13 +56,19 @@ gespeicherte Daten bleiben aber einsehbar, sobald du wieder online bist.
 
 ![Ablauf: Foto bis Speichern](docs/diagrams/scan-flow.svg)
 
+![Tab Erfassen nach der Aufnahme](docs/diagrams/mockup-erfassen.svg)
+
 1. **Foto**: Tippe auf „Bon fotografieren" im Tab „Erfassen". Achte auf gute
    Beleuchtung und dass der ganze Bon sichtbar ist.
-2. **Auslesen**: Tippe auf „Bon auslesen" — die App schickt das Foto zur
-   automatischen Erkennung (das dauert ein paar Sekunden).
-3. **Prüfen**: Markt, Datum, Artikel und Preise erscheinen in einem Formular. Die
-   Erkennung ist gut, aber nicht perfekt — schau kurz drüber und korrigiere, was
-   nicht stimmt.
+2. **Auslesen**: Nach der Aufnahme siehst du das Foto. Zwei Schaltflächen liegen
+   direkt oben **auf dem Foto**: das Pfeil-Symbol (anderes Foto aufnehmen) und
+   „Bon auslesen". Du musst also auch bei einem sehr langen Bon nicht nach unten
+   scrollen. Ein Tipp auf „Bon auslesen" schickt das Foto zur automatischen
+   Erkennung (das dauert ein paar Sekunden).
+3. **Prüfen**: Markt, Kategorie, Datum, Artikel und Preise erscheinen in einem
+   Formular. Die Erkennung ist gut, aber nicht perfekt — schau kurz drüber und
+   korrigiere, was nicht stimmt. Marktkategorie und Artikelkategorien sind bereits
+   vorbelegt und lassen sich ändern.
 4. **Speichern**: Ein Tipp auf „Bon speichern" schließt den Vorgang ab.
 
 **Wichtig zu wissen**: Das Foto selbst wird **nirgends dauerhaft gespeichert** — es
@@ -76,17 +82,36 @@ App vor dem Speichern noch einmal nach — nützlich, falls du versehentlich den
 Bon doppelt fotografiert hast, aber kein Hindernis, falls du tatsächlich zweimal
 einkaufen warst.
 
+**Preis-Hinweis nach dem Speichern**: Hast du ein Produkt in derselben Menge schon
+einmal bei einem *anderen* Markt gekauft und der Preis weicht spürbar ab (mehr als
+5 Cent und mehr als 3 %), erscheint direkt nach dem Speichern eine Karte „Preis-
+Hinweis", z. B. „ESN Designer Bar war hier 3,49 € — bei budni zuletzt 2,49 € (40 %
+weniger)". Es werden höchstens fünf Hinweise gezeigt, die größten Unterschiede
+zuerst. Der Vergleich nutzt ausschließlich deine eigenen, bereits erfassten Bons —
+es ist kein allgemeiner Marktpreisvergleich. Mit „Ausblenden" schließt du die Karte;
+sie verschwindet auch, sobald du das nächste Foto aufnimmst.
+
 ## Bons ansehen, bearbeiten, löschen
 
-Im Tab „Bons" siehst du alle erfassten Kassenbons, neueste zuerst. Ein Tipp auf einen
-Bon öffnet die Detailansicht mit allen Positionen; von dort aus lässt sich der Bon
+Im Tab „Bons" siehst du alle erfassten Kassenbons. Über „Sortieren nach" legst du die
+Reihenfolge fest:
+
+- **Neueste zuerst (Erfassung)** — Standard: der zuletzt eingescannte Bon steht oben,
+  unabhängig vom Datum auf dem Bon
+- **Kaufdatum**, neu → alt oder alt → neu
+- **Betrag**, teuerster oder günstigster zuerst
+- **Positionen**, meiste oder wenigste zuerst (der „umfangreichste" Bon)
+
+Jede Karte zeigt Markt, Betrag, Kaufdatum, Marktkategorie und die Anzahl der
+Positionen. Ein Tipp auf einen Bon öffnet die Detailansicht mit allen Positionen (mit
+Kategorie, bei Pfand/Rabatt mit dem Positionstyp); von dort aus lässt sich der Bon
 bearbeiten oder löschen.
 
 ## Die Auswertungen im Detail
 
-Drei Tabs liefern Auswertungen: **Auswertung**, **Märkte** und **Produkte**. Für
-jeden Baustein: wofür er da ist, wie er aufgebaut ist, welche Informationen er zeigt
-— und welche Aussage du daraus ziehen kannst.
+Vier Tabs liefern Auswertungen und Planungshilfen: **Auswertung**, **Märkte**,
+**Produkte** und **Planung**. Für jeden Baustein: wofür er da ist, wie er aufgebaut
+ist, welche Informationen er zeigt — und welche Aussage du daraus ziehen kannst.
 
 ![Übersicht Tab Auswertung](docs/diagrams/mockup-auswertung.svg)
 
@@ -104,7 +129,14 @@ einschränken, statt für jede Kennzahl einzeln filtern zu müssen.
   Vergleich*. Bei „Gesamter Zeitraum" ist kein Vergleich möglich (es gibt keinen
   sinnvollen „Vorzeitraum" für „alles").
 - **Markt** und **Marktkategorie**: Mehrfachauswahl — du kannst z. B. „EDEKA + famila"
-  oder „Restaurant + Café" gleichzeitig auswählen.
+  oder „Restaurant + Café" gleichzeitig auswählen. Verfügbare Marktkategorien:
+  Supermarkt, Bäckerei, Restaurant, Café, Baumarkt, Drogerie, Tankstelle, Sonstiges.
+
+**Wofür gilt der Filter?** Für die Kennzahlenkarten **und** alle Auswertungen
+darunter (Verlauf, Markt-/Kategorietabellen, Lebensmittel-Kategorien, Letzte
+Einkäufe). Zwei bewusste Ausnahmen: „Ausgaben pro Markt" zeigt immer nur
+Supermärkte (siehe ④), und der **Preisvergleich** ganz unten durchsucht immer alle
+Bons. Der Hinweistext direkt über dem Filter sagt das ebenfalls.
 
 **Aussage**: Damit lassen sich gezielte Fragen beantworten wie „Wie viel habe ich
 letztes Jahr im Juni nur bei EDEKA für Lebensmittel ausgegeben?"
@@ -145,15 +177,26 @@ keinen Verlauf.
 
 ### ④ Ausgaben pro Markt / nach Marktkategorie
 
-**Ziel**: Zeigen, wo dein Geld hingeht — nach einzelnem Markt und nach Art des
-Geschäfts (Supermarkt, Restaurant, Café, Baumarkt, Drogerie, …).
+**Ziel**: Zeigen, wo dein Geld hingeht — nach einzelnem Supermarkt und nach Art des
+Geschäfts (Supermarkt, Restaurant, Café, Baumarkt, Drogerie, Tankstelle, …).
 
-**Aufbau**: Zwei Tabellen, jeweils Name, Anzahl Bons, Summe. „Ausgaben pro Markt"
-blendet sich aus, sobald du in der Filterleiste bereits genau einen Markt ausgewählt
-hast — die Tabelle wäre dann nur eine einzelne, redundante Zeile.
+**Aufbau**: Zwei Tabellen, jeweils Name, Anzahl Bons, Summe.
+
+- **Ausgaben pro Markt** zeigt **nur Supermärkte** — unabhängig vom
+  Kategorie-Filter oben. Restaurants, Cafés oder Tankstellen tauchen hier bewusst
+  nicht auf; sie erscheinen in der zweiten Tabelle. So beantwortet die Tabelle die
+  Frage „Wo kaufe ich hauptsächlich ein?", ohne dass einzelne Restaurantbesuche das
+  Ranking verwässern.
+- **Auf einen Markt tippen** schlüsselt ihn auf: Die Seite stellt den Markt-Filter
+  auf genau diesen Markt und springt zu „Lebensmittel-Kategorien" — dort siehst du,
+  wofür du bei *diesem* Markt Geld ausgibst.
+- Sobald in der Filterleiste genau ein Markt ausgewählt ist, blendet sich „Ausgaben
+  pro Markt" aus — die Tabelle wäre dann nur eine einzelne, redundante Zeile.
+- **Ausgaben nach Marktkategorie** vergleicht die Geschäftsarten untereinander.
 
 **Aussage**: „Bin ich hauptsächlich bei einem Markt, oder verteilt sich das? Gebe ich
-mehr für Restaurantbesuche oder für den wöchentlichen Einkauf aus?"
+mehr für Restaurantbesuche oder für den wöchentlichen Einkauf aus? Und was kaufe ich
+bei meinem Hauptmarkt eigentlich vor allem?"
 
 ### ⑤ Lebensmittel-Kategorien
 
@@ -189,16 +232,34 @@ Ein Tipp auf eine Zeile öffnet den betreffenden Bon zur Kontrolle.
 
 **Ziel**: Den Preisverlauf und Marktvergleich für ein bestimmtes Produkt ansehen.
 
-**Aufbau**: Suchfeld — Eingabe eines Produktnamens (z. B. „Milch") zeigt alle Käufe
-dieses Produkts über alle Märkte und Zeiträume hinweg, mit Marke, Preis, Markt und
-Datum. Wenn die Packungsgröße erkannt wurde, erscheint zusätzlich der **Grundpreis**
-(Preis pro Kilogramm/Liter) — nützlich, um wirklich vergleichbare Preise zu sehen,
-auch wenn Packungsgrößen unterschiedlich sind.
+**Aufbau**: Eingabefeld und petrolfarbener Button „Vergleichen". Die Eingabe eines
+Produktnamens (z. B. „Milch") zeigt alle Käufe dieses Produkts über alle Märkte und
+Zeiträume hinweg, mit Marke, Preis, Markt und Datum. Der Preisvergleich ignoriert die
+Filterleiste und durchsucht immer alle Bons. Wenn die Packungsgröße erkannt wurde,
+erscheint zusätzlich der **Grundpreis** (Preis pro Kilogramm/Liter) — nützlich, um
+wirklich vergleichbare Preise zu sehen, auch wenn Packungsgrößen unterschiedlich sind.
+
+**Günstigster und teuerster Eintrag**: In der Ergebnisliste sind der günstigste
+(grün) und der teuerste Kauf (orange) als Markierung am Marktnamen hervorgehoben —
+verglichen wird dabei **nur innerhalb derselben Menge**. Eine einzelne Packung wird
+also nie mit einem Sechserpack verglichen. Haben alle denselben Preis oder gibt es nur
+einen Eintrag je Menge, gibt es nichts hervorzuheben.
 
 **Grenzen, die du kennen solltest**: Die Datenbasis für echte Marktvergleiche ist
 noch dünn — die meisten Produkte wurden bisher nur bei einem einzigen Markt gekauft.
 Ein direkter „Markt A ist günstiger als Markt B"-Vergleich ist deshalb aktuell nur
 für wenige Produkte wirklich aussagekräftig.
+
+### ⑧ Märkte zusammenführen (ganz unten)
+
+**Ziel**: Einen Markt, der versehentlich unter zwei Schreibweisen erfasst wurde (z. B.
+Tippfehler in der Postleitzahl), zu einem einzigen Eintrag zusammenfassen.
+
+**Aufbau**: Zwei Auswahlfelder — „Diesen Markt …" und „… zusammenführen in diesen
+Markt" — plus Button „Zusammenführen" mit Sicherheitsabfrage. Alle Bons des ersten
+Markts werden dem zweiten zugeordnet. Künftige Scans mit derselben (falschen)
+Schreibweise landen danach automatisch beim richtigen Markt. Das Werkzeug steht
+bewusst am Ende der Seite: Es ist Pflege, kein tägliches Werkzeug.
 
 ![Märkte-Tab](docs/diagrams/mockup-maerkte.svg)
 
@@ -237,6 +298,54 @@ falscher Name oder eine falsche Marke auffällt (z. B. bei sehr abgekürzten
 Bon-Texten), lohnt sich eine kurze Korrektur hier, weil sie sich sofort auf alle
 Auswertungen auswirkt, die dieses Produkt einbeziehen.
 
+![Planung-Tab](docs/diagrams/mockup-planung.svg)
+
+### Planung-Tab: Einkaufsplanung
+
+**Ziel**: Aus deinen bisherigen Bons eine Einkaufsliste ableiten — mit den Artikeln,
+die du regelmäßig kaufst und die jetzt wahrscheinlich wieder fällig sind — und
+anschließend prüfen können, wo sie am günstigsten zu bekommen sind (auch online).
+
+**Aufbau**: Zwei Karten.
+
+- **Einkaufsliste** (oben): Deine aktuelle Auswahl. Pro Artikel steht die Menge (zum
+  Ändern antippen), der bisherige Preis und der Markt, bei dem du ihn meist kaufst,
+  sowie vier **Suchlinks** — Idealo, Google Shopping, REWE Online und Amazon. Ein
+  Tipp öffnet dort die Suche nach genau diesem Artikel (Marke und Packungsgröße
+  sind im Suchbegriff enthalten). Darunter „Liste kopieren" (als Text, z. B. für eine
+  Nachricht) und „Als CSV laden" (für Excel; mit Artikel, Marke, Menge, Packung,
+  bisherigem Preis, üblichem Markt und Suchbegriff).
+- **Stammartikel** (unten): Alle Artikel, die du an mindestens **drei verschiedenen
+  Tagen** gekauft hast, mit Häkchen zum Auswählen.
+
+**Informationen je Stammartikel**: der typische Kaufabstand („alle ~13 Tage"), wann
+du ihn zuletzt gekauft hast, der übliche Preis und ein Status:
+
+| Status | Bedeutung |
+|---|---|
+| **überfällig** | Der letzte Kauf liegt deutlich länger zurück als sonst üblich (mehr als das 1,2-Fache des Kaufabstands). |
+| **bald fällig** | Du bist kurz davor, ihn wieder zu brauchen (ab dem 0,7-Fachen des Kaufabstands). |
+| (kein Hinweis) | Noch nicht fällig. |
+| **länger nicht gekauft** | Mehr als das 2,5-Fache des üblichen Abstands her — vermutlich hast du die Marke gewechselt oder kaufst ihn nicht mehr. Diese Artikel sind standardmäßig ausgeblendet („Auch länger nicht gekaufte anzeigen"). |
+
+Der Kaufabstand ist der **Median** der Abstände zwischen den Kauftagen — ein einzelner
+langer Urlaub verzerrt ihn dadurch nicht. Fälliges ist beim ersten Öffnen
+vorausgewählt; deine Änderungen merkt sich das Gerät. „Auswahl auf Fälliges
+zurücksetzen" stellt den Ausgangszustand wieder her.
+
+**Obst und Gemüse nach Gewicht**: Artikel, deren Preis stark schwankt (typisch für
+lose Ware wie Äpfel oder Möhren), sind mit „nach Gewicht" markiert. Dort gibt es
+keine Mengenangabe und keine Suchlinks, weil ein Preisvergleich für lose Ware nicht
+sinnvoll ist.
+
+**Wichtig**: Der Tab liefert die *Liste* und die Suchwege. Die eigentlichen
+Online-Preise ruft die App nicht ab — dafür gibt es keine zuverlässige Schnittstelle,
+und Preise vieler Märkte hängen vom einzelnen Standort ab. Die Prüfung machst du
+über die Suchlinks oder lässt sie außerhalb der App recherchieren.
+
+**Aussage**: „Was brauche ich vermutlich als Nächstes — und wo bekomme ich es
+günstiger?"
+
 ## Häufige Fragen
 
 **Warum sehe ich kein Foto mehr zu einem alten Bon?**
@@ -249,10 +358,23 @@ perfekt, besonders bei stark abgekürzten Kassenbon-Texten. Korrigierbar im
 Produkte-Tab.
 
 **Ich sehe zwei Einträge für denselben Markt — was tun?**
-Im Auswertung-Tab gibt es das Werkzeug „Märkte zusammenführen": den doppelt
+Im Auswertung-Tab gibt es ganz unten das Werkzeug „Märkte zusammenführen": den doppelt
 erfassten Markt auswählen und mit dem richtigen zusammenführen. Zukünftige Bons mit
 derselben (falschen) Schreibweise werden danach automatisch dem richtigen Markt
 zugeordnet.
+
+**Warum fehlen in „Ausgaben pro Markt" meine Restaurants und Cafés?**
+Diese Tabelle zeigt bewusst nur Supermärkte. Alle Geschäftsarten im Vergleich findest
+du direkt darunter bei „Ausgaben nach Marktkategorie".
+
+**Wie nehme ich die Einkaufsliste mit?**
+Im Tab „Planung" bei der Einkaufsliste „Liste kopieren" (Text) oder „Als CSV laden"
+(Excel) wählen. Die Auswahl selbst bleibt auf dem Gerät gespeichert.
+
+**Warum steht ein Artikel nicht in der Einkaufsplanung?**
+Stammartikel sind nur Artikel, die an mindestens drei verschiedenen Tagen gekauft
+wurden. Hast du ihn länger nicht gekauft, ist er unter „Auch länger nicht gekaufte
+anzeigen" zu finden. Summen-, Pfand- und Rabattzeilen zählen nie als Artikel.
 
 **Ich habe die App aktualisiert, sehe aber noch den alten Stand.**
 App komplett schließen (aus der App-Übersicht wegwischen, nicht nur den Tab
@@ -297,6 +419,8 @@ Bon-Reader digitalisiert Kassenbons und macht das eigene Einkaufsverhalten
 auswertbar — ohne manuelle Dateneingabe. Der Nutzen liegt in Transparenz über
 Ausgaben (wie viel, wo, wofür) und in der Grundlage für spätere, gezieltere
 Auswertungen (Preisentwicklung, Marktvergleich), sobald genug Daten vorliegen.
+Aus den regelmäßig gekauften Artikeln entsteht außerdem eine Einkaufsplanung, mit
+der sich gezielt nach günstigeren Bezugsquellen suchen lässt.
 
 ## Funktionsumfang im Überblick
 
@@ -304,18 +428,25 @@ Auswertungen (Preisentwicklung, Marktvergleich), sobald genug Daten vorliegen.
 - Automatische Einordnung: Marktkategorie, Handelskette, Artikelkategorie,
   Positionstyp (Ware/Pfand/Rabatt), kanonischer Produktname und Marke
 - Manuelle Prüfung und Korrektur vor dem Speichern
+- Preis-Hinweis direkt nach dem Speichern, wenn dasselbe Produkt bei einem anderen
+  bereits erfassten Markt spürbar günstiger oder teurer war
 - Erkennung möglicher Dubletten (gleicher Markt + gleiches Datum) und von
   Markt-Schreibvarianten (manuelles Zusammenführen mit dauerhaftem Merkeffekt)
-- Auswertungs-Dashboard mit Zeitraum-/Markt-/Kategorie-Filtern, Kennzahlen,
-  Zeitverlauf, Markt- und Kategorievergleich, Datenqualitäts-Hinweisen,
-  Produkt-Preisvergleich
+- Bon-Liste mit wählbarer Sortierung (Erfassung, Datum, Betrag, Positionen)
+- Auswertungs-Dashboard mit Zeitraum-/Markt-/Kategorie-Filtern und wählbarem
+  Vergleichszeitraum, Kennzahlen, Zeitverlauf, Supermarkt-Ranking mit Aufschlüsselung
+  nach Lebensmittel-Kategorien, Kategorievergleich, Datenqualitäts-Hinweisen,
+  Produkt-Preisvergleich mit Hervorhebung von günstigstem/teuerstem Kauf
 - Ketten- und Marktvergleich, Produktverwaltung mit Korrekturmöglichkeit
+- Einkaufsplanung: Stammartikel mit Kaufrhythmus und Fälligkeit, Einkaufsliste mit
+  Export (Text/CSV) und Suchlinks zu Preisvergleichsdiensten
 - Installierbar als App (PWA) auf dem Smartphone
 
 ## Stand der Umsetzung
 
 **Fertig und produktiv im Einsatz**: der komplette Erfassungs-Workflow, die
-Datenkategorisierung, das Auswertungs-Dashboard, Markt- und Produktverwaltung.
+Datenkategorisierung, das Auswertungs-Dashboard, Markt- und Produktverwaltung, der
+Preis-Hinweis beim Speichern und die Einkaufsplanung.
 
 **Bewusst zurückgestellt** (Datenbasis noch zu gering oder geringere Priorität):
 
@@ -323,9 +454,10 @@ Datenkategorisierung, das Auswertungs-Dashboard, Markt- und Produktverwaltung.
 |---|---|
 | Persönlicher Preisindex (Markt A vs. B) | Nur 16 von 574 Produkten bisher bei ≥2 Märkten gekauft — Aussage wäre nicht belastbar |
 | Persönlicher Warenkorb-Vergleich | Baut auf demselben dünnen Datengrund auf |
-| Einkaufsverhalten-Dashboard (Wochentag, Rhythmus, Groß-/Ergänzungseinkauf) | Noch nicht umgesetzt, geringere Priorität |
+| Einkaufsverhalten-Dashboard (Wochentag, Groß-/Ergänzungseinkauf) | Noch nicht umgesetzt, geringere Priorität. Der „Wiederkaufrhythmus" aus dem Konzept ist als Einkaufsplanung umgesetzt. |
 | Kategorie-Zeitverlauf, Markt-Kategorie-Heatmap | Noch nicht umgesetzt |
-| Export (CSV/PDF) | Noch nicht umgesetzt |
+| Export (CSV/PDF) allgemein | Nur die Einkaufsliste ist als CSV/Text exportierbar; Auswertungen und Bons noch nicht |
+| Automatischer Online-Preisabruf | Bewusst nicht in der App: keine zuverlässige Preis-Schnittstelle, Preise hängen vom Standort ab. Stattdessen Suchlinks. |
 | Automatische Auffälligkeits-Hinweise („Getränke verursachen 27 % …") | Noch nicht umgesetzt |
 
 Diese Liste stammt aus einem ausführlichen extern erstellten Fachkonzept
@@ -345,6 +477,11 @@ KI-Anbieter-Konto, kein Drittanbieter-Hosting).
   werden danach verworfen (bewusste Entscheidung zugunsten von Speicherplatz und
   Privatsphäre).
 - Alle Daten liegen ausschließlich im eigenen Cloudflare-Konto.
+- Der **Quellcode** liegt in einem öffentlichen GitHub-Repository
+  (`FKFA-Website-Admin/kassenbon-tracker`), damit andere die App nachbauen können.
+  Das Repository enthält keine Bon-Daten, Fotos oder Zugangsdaten — nur Code,
+  Migrationen und Dokumentation. Exporte mit persönlichen Einkaufsdaten (Ordner
+  `export/`) sind per `.gitignore` ausgeschlossen.
 - **Kein Mehrbenutzer-Zugriffsschutz**: Die App hat keine Anmeldung — wer die
   App-Adresse kennt, hat vollen Zugriff. Das ist für den aktuellen, rein privaten
   Einsatz bewusst in Kauf genommen, nicht für einen Einsatz mit mehreren Personen
@@ -360,9 +497,11 @@ KI-Anbieter-Konto, kein Drittanbieter-Hosting).
 
 ## Mögliche nächste Ausbaustufen
 
-In der Reihenfolge wachsender Datenbasis-Anforderung: Export-Funktion → Einkaufsverhalten-Auswertung →
-Kategorie-Zeitverlauf → (sobald mehr marktübergreifende Käufe vorliegen)
-Preisindex und Warenkorb-Vergleich.
+In der Reihenfolge wachsender Datenbasis-Anforderung: allgemeine Export-Funktion →
+Einkaufsverhalten-Auswertung → Kategorie-Zeitverlauf → (sobald mehr marktübergreifende
+Käufe vorliegen) Preisindex und Warenkorb-Vergleich. Naheliegend ist außerdem, die
+Kaufhäufigkeiten (Käufe gesamt, Käufe pro Monat) direkt in der Einkaufsplanung
+anzuzeigen — die Daten liefert die API bereits.
 
 ---
 
@@ -408,10 +547,16 @@ Gesamtbetrag (nicht die Summe der Positionen — diese Unterscheidung ist bewuss
 siehe unten). `r2_key` existiert als Spalte, ist aber seit der Foto-Politik immer
 `NULL`.
 
-**`items`** — eine Bonposition. `item_type` unterscheidet echte Artikel von Pfand,
-Rabatt, Gebühr etc. `category` ist die Lebensmittel-Kategorie (nur bei
-Supermarkt/Bäckerei gesetzt). `product_id` verweist auf die kanonische
-Produkt-Zeile.
+**`items`** — eine Bonposition. `item_type` unterscheidet echte Artikel (`product`)
+von `deposit`/`deposit_return` (Pfand/Leergut), `discount`, `subtotal`, `fee` etc.
+`category` ist die Lebensmittel-Kategorie (nur bei Supermarkt/Bäckerei gesetzt).
+`product_id` verweist auf die kanonische Produkt-Zeile. Nur Positionen vom Typ
+`product` fließen in Lebensmittel-Kategorien, Preisvergleich und Einkaufsplanung ein.
+
+**Marktkategorien** (`stores.category`, im Code `STORE_CATEGORIES`): Supermarkt,
+Bäckerei, Restaurant, Café, Baumarkt, Drogerie, Tankstelle, Sonstiges. Die Liste
+steht dreifach im Code (Worker-Konstante, Formular-Auswahlen und Filterliste im
+Frontend) und muss bei Erweiterungen überall gepflegt werden.
 
 **`products`** — eine kanonische Produktidentität, eine Zeile je unterschiedlichem
 normalisiertem Artikeltext. Enthält bereinigten Anzeigenamen, Marke, Kategorie sowie
@@ -441,7 +586,50 @@ umgerechnet — vermeidet Float-Rundungsfehler bei Summen.
    Getrennt vom Bild-Aufruf, damit dieselbe Funktion auch für die rückwirkende
    Kategorisierung alter Bons (ohne Foto) wiederverwendet werden kann.
 4. Der Nutzer prüft/korrigiert im Frontend, bevor **`POST /api/receipts`** die
-   endgültigen Daten speichert.
+   endgültigen Daten speichert. Das Frontend schickt dabei auch den erkannten
+   `canonical_name` und die Marke je Position mit — aber nur, solange der Artikeltext
+   im Formular nicht verändert wurde (bei geändertem Text passt die ursprüngliche
+   Klassifizierung nicht mehr sicher).
+5. Beim Speichern wird jeder Positionstyp noch einmal deterministisch geprüft
+   (`correctItemType()`): Das Modell stuft „SUMME", „Pfand…", „Leergut…" oder
+   negative „Rabatt"-Zeilen gelegentlich als normale Produkte ein. Eindeutige Namen
+   werden deshalb serverseitig zu `subtotal`, `deposit`, `deposit_return` bzw.
+   `discount` korrigiert.
+6. Direkt danach läuft der **Preis-Hinweis** (siehe unten); sein Ergebnis kommt als
+   `price_alerts` in der Antwort von `POST /api/receipts` zurück.
+
+### Preis-Hinweis (`findPriceAlerts()`)
+
+Für jede gerade gespeicherte Position vom Typ `product` wird nach demselben
+**`product_id`** und derselben **Menge** bei einem *anderen* Markt gesucht. Je anderem
+Markt zählt der zuletzt gezahlte Stückpreis; verglichen wird mit dem Markt, dessen
+Preis am stärksten abweicht. Ein Hinweis entsteht nur bei mehr als 5 Cent **und**
+mehr als 3 % Abweichung (darunter ist es normales Preis- und Rundungsrauschen), es
+werden höchstens fünf Hinweise ausgegeben, größte Abweichung zuerst. Exakter
+Produkt- und Mengenabgleich statt Textähnlichkeit ist Absicht: lieber ein Hinweis
+weniger als ein falscher Vergleich.
+
+### Einkaufsplanung (`GET /api/planning`)
+
+Der Endpunkt liest alle Positionen vom Typ `product` mit Kaufdatum und gruppiert sie
+nach `product_id`. Je Produkt:
+
+- **Kauftage**: Anzahl *verschiedener* Kaufdaten (zweimal am selben Tag zählt einmal);
+  Stammartikel sind Produkte mit mindestens `min` (Standard 3) Kauftagen
+- **Kaufabstand**: Median der Abstände zwischen aufeinanderfolgenden Kauftagen
+  (robust gegen Ausreißer wie einen Urlaub), mindestens 1 Tag
+- **Status** über `Tage seit letztem Kauf / Kaufabstand`: ≥ 0,7 bald fällig, ≥ 1,2
+  überfällig, > 2,5 inaktiv, sonst ok
+- **Üblicher Preis** = Median der Stückpreise (Fallback Gesamtpreis/Menge), **übliche
+  Menge** = häufigste Menge, **üblicher Markt** = häufigster Markt
+- **`price_variable`**: Variationskoeffizient der Preise über 0,35 → Ware wird nach
+  Gewicht verkauft, Preisvergleich nicht aussagekräftig
+- `purchase_count`, `purchases_12m` (Kauftage der letzten 365 Tage), `first_purchase`,
+  `last_purchase` für Häufigkeitsauswertungen
+
+Sortierung: erst nach Status, innerhalb des Status nach Kaufhäufigkeit. Die
+Auswahl und die Mengen der Einkaufsliste liegen **nur im `localStorage` des Geräts**
+(Schlüssel `bonreader.plan.v1`), nicht in der Datenbank.
 
 ### Foto-Lebenszyklus
 
@@ -467,12 +655,30 @@ eingeführt, sondern auf der bereits bestehenden Gruppierung aufgesetzt. Marke u
 Kategorie werden einmal gesetzt und danach nicht automatisch überschrieben
 (`COALESCE`-Logik) — eine manuelle Korrektur im Produkte-Tab bleibt so dauerhaft
 bestehen, auch wenn ein künftiger Scan erneut eine (evtl. schlechtere) Vermutung
-liefert.
+liefert. Der `canonical_name` wird nur durch einen *sinnvollen* Vorschlag ersetzt
+(nicht leer und nicht bloß der rohe, kleingeschriebene Normalisierungstext): Ein
+Aufrufer ohne Vorschlag (z. B. eine manuell hinzugefügte Position) darf einen bereits
+guten Namen nicht auf „esn designer bar" zurückstufen.
+
+## API-Überblick
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| POST | `/api/receipts/parse` | Foto auslesen und klassifizieren (speichert nichts) |
+| POST | `/api/receipts` | Bon speichern; Antwort enthält `price_alerts`; 409 bei möglichem Duplikat |
+| GET | `/api/receipts` | Bon-Liste; `sort` = `created_desc` (Standard), `date_desc`, `date_asc`, `amount_desc`, `amount_asc`, `items_desc`, `items_asc`; zusätzlich `from`, `to`, `store_id`, `limit`, `offset` |
+| GET / PUT / DELETE | `/api/receipts/:id` | Bon lesen, ändern, löschen |
+| GET | `/api/stores` | Märkte (ohne zusammengeführte) |
+| POST | `/api/stores/merge` | Markt zusammenführen |
+| GET | `/api/analytics/summary` · `monthly` · `stores` · `chains` · `store-categories` · `item-categories` · `products` | Auswertungen; Filter `from`, `to`, `store_id`, `store_category` (kommagetrennt = Mehrfachauswahl) |
+| GET | `/api/products` · PUT `/api/products/:id` | Produktverwaltung |
+| GET | `/api/planning` | Stammartikel mit Kaufrhythmus und Status (Einkaufsplanung) |
 
 ## Frontend-Architektur
 
-Eine einzelne HTML-Datei (`frontend/index.html`), fünf Tabs (`<section
-class="tab">`), Umschaltung per JavaScript-Klasse, kein Client-seitiges Routing —
+Eine einzelne HTML-Datei (`frontend/index.html`), sechs Tabs (Erfassen, Bons, Märkte,
+Produkte, Planung, Auswertung; je ein `<section class="tab">`), Umschaltung per
+JavaScript-Klasse, kein Client-seitiges Routing —
 alles in einer Datei, ohne Framework und ohne Build-Step (siehe „PWA-Architektur"
 unten für die Begründung).
 
@@ -490,8 +696,18 @@ UI", Roboto, Helvetica, Arial, sans-serif`), Abstände auf einem 4px-Raster.
 
 Wiederkehrende Bausteine, alle als CSS-Klassen im selben `<style>`-Block definiert:
 Karten (`.card`), drei Button-Stufen (Primär/Sekundär/Text), Status-Hinweise
-(`.notice-info` / `.notice-warning` / `.notice-success`), Mehrfachauswahl-Filter
-(togglebare Chips für Markt/Marktkategorie).
+(`.notice-info` / `.notice-warning` / `.notice-success`), Status-Badges (`.badge-ok`,
+`.badge-warning`, `.badge-accent`, `.badge-muted`), Mehrfachauswahl-Filter
+(Checkbox-Panel mit Suche für Markt/Marktkategorie — ein natives `<select
+multiple>` ist auf dem iPhone ein schlechtes Bedienelement), Foto-Overlay-Buttons
+(`.photo-actions-overlay`) für „anderes Foto"/„Bon auslesen" und die Zeilen der
+Einkaufsplanung (`.plan-row`, `.shop-item`).
+
+Eine CSS-Falle, die hier einmal Zeit gekostet hat: Eine Größenregel, die nur an einer
+Klasse hängt (`label.primary svg`), greift nicht mehr, sobald die Klasse per
+JavaScript gewechselt wird — das SVG rendert dann in intrinsischer Größe (190 statt
+20 px). Gleiches gilt für `width:100%` in Button-Klassen, das `flex: 0 0 auto`
+aushebelt: Größenregeln deshalb immer für *alle* Zustände des Elements definieren.
 
 **Hell-/Dunkelmodus**: eine einzige `@media (prefers-color-scheme: dark)`-Regel
 überschreibt dieselben Variablennamen mit dunklen Werten (zusätzlich
@@ -535,7 +751,7 @@ Home-Indikator moderner iPhones verschwinden.
 **Warum kein Framework/Build-Step**: Eine einzelne HTML-Datei ohne React, Vue oder
 Bundler hält die App wartbar, ohne Tooling-Overhead — kein `npm install` vor jeder
 Änderung, kein Build-Schritt vor jedem Deploy, kein Versionskonflikt bei
-Abhängigkeiten. Bei diesem Umfang (fünf Tabs, kein komplexes
+Abhängigkeiten. Bei diesem Umfang (sechs Tabs, kein komplexes
 Cross-Komponenten-State) überwiegt der Einfachheitsgewinn den Verzicht auf
 Komponenten-Wiederverwendung, den ein Framework böte.
 
@@ -590,8 +806,10 @@ Kassenbon-Tracker/
 │   ├── manifest.json         PWA-Manifest
 │   ├── sw.js                 Service Worker
 │   └── icons/                 App-Icons (inkl. maskable)
-├── upload/                  Referenzdokumente (Design-Guide, Fachkonzept)
-└── docs/                    Diese Dokumentation und ihre Diagramme
+├── upload/                  Referenzdokumente (Design-Guide, Fachkonzept, Logos)
+├── docs/                    Diagramme und Word-Export dieser Dokumentation
+├── DOCUMENTATION.md         Diese Dokumentation (Quelle)
+└── export/                  Persönliche Exporte (CSV) — per .gitignore ausgeschlossen
 ```
 
 ## Lokale Einrichtung
@@ -604,6 +822,32 @@ wrangler login            # einmalig, verbindet mit dem Cloudflare-Konto
 
 Es gibt keine lokalen `npm`-Abhängigkeiten im Projekt selbst (kein Build-Step,
 keine Frontend-Bibliotheken) — `wrangler` ist das einzige benötigte Werkzeug.
+
+### Zugangsdaten: Token oder Anmeldung
+
+`wrangler` kann sich auf zwei Arten beim Cloudflare-Konto ausweisen:
+
+- **API-Token** in der Umgebungsvariable `CLOUDFLARE_API_TOKEN`
+- **OAuth-Anmeldung** über `wrangler login` (Browser, in `~/.wrangler/config/`)
+
+Ist die Umgebungsvariable gesetzt, **hat sie Vorrang** und die OAuth-Anmeldung wird
+ignoriert. Daraus ergeben sich typische Stolperstellen:
+
+- **`Authentication error [code: 10000]` bei Pages-Befehlen**: Das Token hat nicht
+  alle nötigen Rechte. Das hier eingesetzte Token deckt Worker und D1 ab, aber
+  weder **Cloudflare Pages: Edit** noch **R2** — Frontend-Deploys scheitern damit.
+  Lösung: dem Token unter dash.cloudflare.com/profile/api-tokens „Cloudflare Pages:
+  Edit" (und optional „Workers R2 Storage: Edit") ergänzen, oder für den Aufruf
+  ohne Token arbeiten.
+- **OAuth-Anmeldung abgelaufen**: `Not logged in. Your auth token has expired…`
+  — neu anmelden mit `wrangler login`.
+- **`You are logged in with an API Token. Unset the CLOUDFLARE_API_TOKEN…`** beim
+  Anmelden: Die Variable muss für den Login leer sein. In PowerShell:
+  `$env:CLOUDFLARE_API_TOKEN = ''; npx wrangler login` (gilt nur für dieses Fenster).
+  In Git Bash für einen einzelnen Befehl: `env -u CLOUDFLARE_API_TOKEN npx wrangler …`.
+- Der Login-Vorgang benötigt ein **offenes Terminal** während der Browser-Freigabe:
+  Wird es zu früh geschlossen, endet der Klick auf „Authorize" mit „localhost hat die
+  Verbindung verweigert".
 
 ## Deployment-Ablauf
 
@@ -686,10 +930,45 @@ werden, damit installierte Apps sauber auf den neuen Cache umsteigen.
   einem Deploy mit `curl` direkt gegen `kassenbon-tracker.pages.dev` prüfen, ob die
   Änderung tatsächlich angekommen ist.
 
-## Git-Workflow
+- **`--project-name` bei neueren wrangler-Versionen**: Ab etwa Version 4.14x bricht
+  `wrangler pages deploy` ohne `--project-name=kassenbon-tracker` mit „Missing Pages
+  project name" ab (die `wrangler.toml` gilt für Pages nicht, siehe Warnhinweis beim
+  Deploy).
+- **Mehrzeilige `--command`-Strings unter Windows**: `wrangler d1 execute --command`
+  verträgt keine Zeilenumbrüche im SQL und verstümmelt Umlaute in Befehlszeilen —
+  längeres SQL besser in eine Datei schreiben und mit `--file` ausführen.
+- **DOMRect/JSON beim Testen im Browser**: `getBoundingClientRect()` lässt sich nicht
+  direkt als JSON ausgeben (leeres Objekt) — Felder wie `width`/`top` einzeln lesen.
+
+## Git-Workflow und GitHub
 
 Das Projekt ist ein eigenständiges Git-Repository (unabhängig von anderen
-Projekten im selben übergeordneten Ordner). Es existiert bislang **kein
-Remote-Repository** (z. B. GitHub) — Deployment läuft direkt über `wrangler`, nicht
-über einen Git-Push-Workflow. Commits dienen aktuell ausschließlich der lokalen
-Versionshistorie.
+Projekten im selben übergeordneten Ordner), lokaler Branch `master`. Als Sicherung
+und zum Teilen existiert ein **öffentliches** GitHub-Repository:
+`https://github.com/FKFA-Website-Admin/kassenbon-tracker` (Remote `origin`).
+
+- Deployment läuft weiterhin direkt über `wrangler`, **nicht** über einen
+  Git-Push-Workflow — ein Push veröffentlicht die App nicht.
+- Gepusht wird nur auf ausdrücklichen Wunsch, nicht automatisch nach jedem Commit.
+- Weil das Repository öffentlich ist: keine Exporte mit persönlichen Einkaufsdaten,
+  keine Tokens und keine `.env`-Dateien committen (`export/`, `.env`, `.wrangler/`
+  stehen in der `.gitignore`). `wrangler.toml` enthält nur Ressourcen-Bezeichner.
+
+## Nachbau durch andere (eigene Instanz aufsetzen)
+
+Wer die App für sich nachbauen will, braucht ein eigenes (kostenloses)
+Cloudflare-Konto und geht so vor:
+
+1. Repository klonen, `wrangler login`.
+2. Eigene Ressourcen anlegen: `wrangler d1 create <name>-db` und
+   `wrangler r2 bucket create <name>-photos`.
+3. In `wrangler.toml` `database_id`, Datenbank- und Bucket-Namen auf die neuen Werte
+   setzen (die vorhandene ID gehört zur Datenbank des Originals).
+4. Alle Migrationen anwenden: `wrangler d1 migrations apply <name>-db --remote`.
+5. Worker deployen: `wrangler deploy` — liefert die neue Worker-URL.
+6. **Kritisch**: In `frontend/index.html` die Konstante `const API = '…'` auf die
+   **eigene** Worker-URL ändern. Sie zeigt sonst auf den Worker des Originals — die
+   Kopie würde dann mit fremden Daten arbeiten, statt mit der eigenen Datenbank.
+7. Frontend deployen: `wrangler pages deploy frontend --project-name=<name> --branch=main`.
+8. Optional: Icons (`frontend/icons/`) und Logo austauschen — sie gehören zur
+   persönlichen Marke des Originals.

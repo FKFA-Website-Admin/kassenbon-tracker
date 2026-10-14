@@ -1,0 +1,56 @@
+﻿<svg viewBox="0 0 400 900" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+  <rect width="400" height="900" fill="#FAFAF8"/>
+  <text x="20" y="34" font-size="22" font-weight="700" fill="#1C1D1F">Bon erfassen</text>
+  <text x="20" y="54" font-size="12" fill="#65686D">Fotografiere einen Kassenbon – die App liest alles automatisch aus.</text>
+
+  <!-- ① Foto mit Schaltflächen -->
+  <text x="20" y="86" font-size="13" font-weight="700" fill="#1C1D1F">① Foto mit Schaltflächen direkt auf dem Bild</text>
+  <rect x="16" y="96" width="368" height="250" rx="16" fill="#FFFFFF" stroke="#E4E6E3"/>
+  <rect x="120" y="110" width="160" height="212" rx="6" fill="#F3F4F2" stroke="#E4E6E3"/>
+  <g stroke="#C9CCC8" stroke-width="3" stroke-linecap="round">
+    <line x1="136" y1="172" x2="220" y2="172"/><line x1="136" y1="192" x2="262" y2="192"/>
+    <line x1="136" y1="212" x2="240" y2="212"/><line x1="136" y1="232" x2="262" y2="232"/>
+    <line x1="136" y1="252" x2="226" y2="252"/><line x1="136" y1="272" x2="262" y2="272"/>
+    <line x1="136" y1="292" x2="236" y2="292"/><line x1="136" y1="312" x2="262" y2="312"/>
+  </g>
+  <rect x="130" y="118" width="38" height="34" rx="17" fill="#FFFFFF" stroke="#E4E6E3"/>
+  <text x="149" y="140" text-anchor="middle" font-size="15" fill="#1C1D1F">↻</text>
+  <rect x="174" y="118" width="98" height="34" rx="17" fill="#0B4E5E"/>
+  <text x="223" y="140" text-anchor="middle" font-size="11.5" font-weight="600" fill="#FFFFFF">Bon auslesen</text>
+  <text x="200" y="338" text-anchor="middle" font-size="9" fill="#65686D">kein Scrollen nötig – auch bei langen Bons</text>
+
+  <!-- ② Prüfformular -->
+  <text x="20" y="378" font-size="13" font-weight="700" fill="#1C1D1F">② Prüfen &amp; korrigieren</text>
+  <rect x="16" y="388" width="368" height="330" rx="16" fill="#FFFFFF" stroke="#E4E6E3"/>
+  <text x="32" y="412" font-size="13" font-weight="700" fill="#1C1D1F">Bon prüfen &amp; bestätigen</text>
+  <text x="32" y="428" font-size="9.5" fill="#65686D">Automatisch erkannte Werte – bitte kurz prüfen.</text>
+  <text x="32" y="450" font-size="10" fill="#65686D">Markt</text>
+  <rect x="32" y="455" width="320" height="28" rx="9" fill="#F3F4F2" stroke="#E4E6E3"/>
+  <text x="42" y="474" font-size="11" fill="#1C1D1F">EDEKA Hasan Colak e.K.</text>
+  <text x="32" y="504" font-size="10" fill="#65686D">Kategorie</text>
+  <rect x="32" y="509" width="150" height="28" rx="9" fill="#F3F4F2" stroke="#E4E6E3"/>
+  <text x="42" y="528" font-size="11" fill="#1C1D1F">Supermarkt ▾</text>
+  <text x="202" y="504" font-size="10" fill="#65686D">Datum</text>
+  <rect x="202" y="509" width="150" height="28" rx="9" fill="#F3F4F2" stroke="#E4E6E3"/>
+  <text x="212" y="528" font-size="11" fill="#1C1D1F">14.10.2026</text>
+  <text x="32" y="558" font-size="10" fill="#65686D">Summe (Gesamtbetrag)</text>
+  <rect x="32" y="563" width="320" height="28" rx="9" fill="#F3F4F2" stroke="#E4E6E3"/>
+  <text x="42" y="582" font-size="11" fill="#1C1D1F">23,60</text><text x="334" y="582" font-size="11" fill="#65686D">€</text>
+  <text x="32" y="612" font-size="10" fill="#65686D">Positionen</text>
+  <rect x="32" y="618" width="320" height="34" rx="9" fill="#F3F4F2" stroke="#E4E6E3"/>
+  <text x="42" y="639" font-size="10.5" fill="#1C1D1F">Bio Joghurt</text><text x="210" y="639" font-size="10.5" fill="#65686D">Milchprodukte</text><text x="326" y="639" font-size="10.5" fill="#1C1D1F">1,13</text>
+  <rect x="32" y="658" width="320" height="34" rx="9" fill="#F3F4F2" stroke="#E4E6E3"/>
+  <text x="42" y="679" font-size="10.5" fill="#1C1D1F">Blumenkohl</text><text x="210" y="679" font-size="10.5" fill="#65686D">Obst &amp; Gemüse</text><text x="326" y="679" font-size="10.5" fill="#1C1D1F">2,59</text>
+  <text x="200" y="708" text-anchor="middle" font-size="10" fill="#0B4E5E" font-weight="600">+ Position hinzufügen</text>
+  <rect x="16" y="728" width="368" height="42" rx="14" fill="#0B4E5E"/>
+  <text x="200" y="754" text-anchor="middle" font-size="13" font-weight="600" fill="#FFFFFF">Bon speichern</text>
+
+  <!-- ③ Preis-Hinweis -->
+  <text x="20" y="802" font-size="13" font-weight="700" fill="#1C1D1F">③ Nach dem Speichern: Preis-Hinweis (falls zutreffend)</text>
+  <rect x="16" y="812" width="368" height="72" rx="16" fill="#FFFFFF" stroke="#E4E6E3"/>
+  <text x="32" y="834" font-size="12" font-weight="700" fill="#1C1D1F">Preis-Hinweis</text>
+  <rect x="30" y="842" width="340" height="32" rx="9" fill="#FBF0E2"/>
+  <text x="40" y="856" font-size="10" fill="#B45309">Bio Joghurt: heute 1,13 € bei EDEKA –</text>
+  <text x="40" y="868" font-size="10" fill="#B45309">bei famila zuletzt 0,99 € (14 ct günstiger)</text>
+</svg>
+
