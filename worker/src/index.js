@@ -1,4 +1,5 @@
-import { PACK_UNITS, normalizeUnit, parsePackFromName, weighedPack, basePrice, bioSuggestion, isStale, median as medianOf } from "./pack.js";
+import { PACK_UNITS, normalizeUnit, parsePackFromName, weighedPack, basePrice, toBase, bioSuggestion, isStale, median as medianOf } from "./pack.js";
+import { APPROVALS, APPROVED, BASE_UNITS, evaluatePoint, bestValid, effectiveBio } from "./compare.js";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -507,68 +508,232 @@ async function replaceItems(env, receiptId, items) {
   if (stmts.length) await env.DB.batch(stmts);
 }
 
-// Price-comparison alert: for each just-saved item, look for the same canonical
-// product bought in the same quantity at a *different* store, and flag it when this
-// price differs meaningfully from what was paid there. Deliberately conservative:
-// exact product (via product_id, not just similar text) and exact quantity match —
-// per the user's own framing ("gleiches Produkt mit gleicher Menge") — plus a noise
-// floor (under 5 cents or under 3% is typical price/rounding variation, not a real
-// difference worth surfacing). Capped to the 5 largest differences so a big shop
-// doesn't produce a wall of alerts.
-async function findPriceAlerts(env, receiptId, storeId) {
-  const items = await env.DB.prepare(
-    `SELECT i.id, i.quantity, i.unit_price_cents, i.product_id, COALESCE(p.canonical_name, i.name) AS display_name
-     FROM items i LEFT JOIN products p ON p.id = i.product_id
-     WHERE i.receipt_id = ? AND i.product_id IS NOT NULL AND i.unit_price_cents IS NOT NULL
-       AND (i.item_type IS NULL OR i.item_type = 'product')`
+// ---------- V2 Lieferung 2: Preispunkte, Vergleichsgruppen, Preis-Hinweise -------------------
+// Letzter bekannter Preispunkt je (Produktvariante, Markt) aus Bons und manuellen Beobachtungen.
+// Bei gleichem Datum gewinnt die manuelle Beobachtung. Lose Ware (Preis je kg) wird als
+// Packung "1 kg" geführt; die Menge gilt nur als sicher, wenn pack_status bestätigt ist.
+async function loadPricePoints(env, productIds) {
+  if (!productIds.length) return [];
+  const ph = productIds.map(() => "?").join(",");
+  const obs = await env.DB.prepare(
+    `SELECT * FROM (
+       SELECT o.product_id, o.store_id, s.name AS store_name, o.pack_qty, o.pack_unit, o.price_cents, o.bio_status,
+              o.observed_at, o.source, o.is_offer, o.offer_until,
+              ROW_NUMBER() OVER (PARTITION BY o.product_id, o.store_id ORDER BY o.observed_at DESC, o.id DESC) AS rn
+       FROM price_observations o JOIN stores s ON s.id = o.store_id
+       WHERE o.product_id IN (${ph})
+     ) WHERE rn = 1`
   )
-    .bind(receiptId)
+    .bind(...productIds)
+    .all();
+  const bon = await env.DB.prepare(
+    `SELECT * FROM (
+       SELECT i.product_id, r.store_id, s.name AS store_name, i.quantity, i.unit_price_cents, i.total_price_cents,
+              i.pack_qty, i.pack_unit, i.pack_status, r.purchase_date AS day,
+              ROW_NUMBER() OVER (PARTITION BY i.product_id, r.store_id ORDER BY r.purchase_date DESC, i.id DESC) AS rn
+       FROM items i JOIN receipts r ON r.id = i.receipt_id JOIN stores s ON s.id = r.store_id
+       WHERE i.product_id IN (${ph}) AND (i.item_type IS NULL OR i.item_type = 'product') AND r.purchase_date IS NOT NULL
+     ) WHERE rn = 1`
+  )
+    .bind(...productIds)
     .all();
 
-  const alerts = [];
-  for (const item of items.results) {
-    const rows = await env.DB.prepare(
-      `SELECT i.unit_price_cents, s.name AS store_name, r.purchase_date
-       FROM items i
-       JOIN receipts r ON r.id = i.receipt_id
-       JOIN stores s ON s.id = r.store_id
-       WHERE i.product_id = ? AND i.quantity = ? AND r.store_id != ?
-         AND i.unit_price_cents IS NOT NULL AND (i.item_type IS NULL OR i.item_type = 'product')
-       ORDER BY r.purchase_date DESC, r.id DESC`
-    )
-      .bind(item.product_id, item.quantity, storeId)
-      .all();
-    if (!rows.results.length) continue;
+  const byKey = new Map();
+  for (const o of obs.results) {
+    byKey.set(`${o.product_id}:${o.store_id}`, {
+      product_id: o.product_id,
+      store_id: o.store_id,
+      store_name: o.store_name,
+      source: o.source,
+      observed_at: o.observed_at,
+      price_cents: o.price_cents,
+      pack_qty: o.pack_qty,
+      pack_unit: o.pack_unit,
+      pack_ok: true,
+      bio_status: o.bio_status,
+      is_offer: !!o.is_offer,
+      offer_until: o.offer_until,
+    });
+  }
+  for (const b of bon.results) {
+    const key = `${b.product_id}:${b.store_id}`;
+    const cur = byKey.get(key);
+    if (cur && cur.observed_at >= b.day) continue;
+    const weighed = !Number.isInteger(b.quantity);
+    const priceCents = weighed ? b.unit_price_cents : b.unit_price_cents != null ? b.unit_price_cents : b.quantity > 0 ? Math.round(b.total_price_cents / b.quantity) : null;
+    if (priceCents == null) continue;
+    byKey.set(key, {
+      product_id: b.product_id,
+      store_id: b.store_id,
+      store_name: b.store_name,
+      source: "bon",
+      observed_at: b.day,
+      price_cents: priceCents,
+      pack_qty: weighed ? 1 : b.pack_qty,
+      pack_unit: weighed ? "kg" : b.pack_unit,
+      pack_ok: b.pack_status === "bestaetigt" && (weighed || b.pack_qty > 0),
+      bio_status: null,
+      is_offer: false,
+      offer_until: null,
+    });
+  }
+  return [...byKey.values()];
+}
 
-    // Most recent price per other store — an old price from years ago is a weaker
-    // signal than what that store charged the last time this exact product was seen.
-    const latestByStore = new Map();
-    for (const row of rows.results) {
-      if (!latestByStore.has(row.store_name)) latestByStore.set(row.store_name, row.unit_price_cents);
+const publicPoint = (p) => ({
+  store_id: p.store_id,
+  store_name: p.store_name,
+  source: p.source,
+  observed_at: p.observed_at,
+  price: fromCents(p.price_cents),
+  pack_qty: p.pack_qty,
+  pack_unit: p.pack_unit,
+  base_price: p.base_price,
+  base_unit: p.base_unit,
+  status: p.status,
+  detail: p.detail,
+  counts: p.counts,
+  is_offer: p.is_offer,
+  offer_until: p.offer_until,
+  offer_expired: p.offer_expired,
+});
+
+// Vergleich einer Gruppe: jede Variante mit ihren Preispunkten und ausdrücklichem Status.
+async function buildGroupCompare(env, group) {
+  const members = (
+    await env.DB.prepare(
+      `SELECT m.product_id, m.approval, m.note, p.canonical_name, p.brand, p.bio_status, p.category
+       FROM product_group_members m JOIN products p ON p.id = m.product_id
+       WHERE m.group_id = ? ORDER BY p.canonical_name`
+    )
+      .bind(group.id)
+      .all()
+  ).results;
+  const points = await loadPricePoints(env, members.map((m) => m.product_id));
+  const now = new Date();
+  const out = [];
+  const allEvaluated = [];
+  for (const m of members) {
+    const pts = points
+      .filter((p) => p.product_id === m.product_id)
+      .map((p) => {
+        const ev = evaluatePoint({ ...p, name: m.canonical_name, brand: m.brand }, m, group, now);
+        const full = { ...p, ...ev, product_name: m.canonical_name };
+        allEvaluated.push(full);
+        return full;
+      })
+      .sort((a, b) => (a.base_price ?? 1e9) - (b.base_price ?? 1e9));
+    out.push({
+      product_id: m.product_id,
+      name: m.canonical_name,
+      brand: m.brand,
+      approval: m.approval,
+      note: m.note,
+      bio_status: m.bio_status,
+      bio_effective: effectiveBio(m.bio_status, m.canonical_name, m.brand),
+      bio_suggestion: m.bio_status ? null : bioSuggestion(m.canonical_name, m.brand),
+      points: pts.map(publicPoint),
+    });
+  }
+  const best = bestValid(allEvaluated);
+  const brief = (p) => (p ? { store_name: p.store_name, product_name: p.product_name, base_price: p.base_price, base_unit: p.base_unit, observed_at: p.observed_at } : null);
+  return {
+    group: {
+      id: group.id,
+      name: group.name,
+      category: group.category,
+      base_unit: group.base_unit,
+      require_bio: !!group.require_bio,
+      note: group.note,
+      active: !!group.active,
+    },
+    members: out,
+    best: { normal: brief(best.normal), offer: brief(best.offer) },
+  };
+}
+
+// Preis-Hinweis nach dem Speichern eines Bons. Verglichen wird nur, was belastbar ist:
+// bestätigte Menge (Grundpreis), gleiche Variante oder freigegebene Gruppenmitglieder, bei
+// Bio-Pflicht nur Bio, nur frische Preise. Unbekannte Menge, Bio-Abweichung oder ungetestete
+// Alternativen erzeugen keinen "günstiger"-Hinweis. Schwellen wie zuvor: > 5 Cent und > 3 %
+// (bezogen auf die gleiche Menge wie die eben gekaufte Packung), maximal fünf Hinweise.
+async function findPriceAlerts(env, receiptId, storeId) {
+  const items = (
+    await env.DB.prepare(
+      `SELECT i.id, i.product_id, i.quantity, i.unit_price_cents, i.total_price_cents, i.pack_qty, i.pack_unit, i.pack_status,
+              COALESCE(p.canonical_name, i.name) AS display_name, p.brand, p.bio_status
+       FROM items i LEFT JOIN products p ON p.id = i.product_id
+       WHERE i.receipt_id = ? AND i.product_id IS NOT NULL AND (i.item_type IS NULL OR i.item_type = 'product')`
+    )
+      .bind(receiptId)
+      .all()
+  ).results;
+  const now = new Date();
+  const alerts = [];
+  for (const it of items) {
+    if (it.pack_status !== "bestaetigt") continue;
+    const weighed = !Number.isInteger(it.quantity);
+    const ownPackCents = weighed ? it.unit_price_cents : it.unit_price_cents != null ? it.unit_price_cents : it.quantity > 0 ? Math.round(it.total_price_cents / it.quantity) : null;
+    const ownQty = weighed ? 1 : it.pack_qty;
+    const ownUnit = weighed ? "kg" : it.pack_unit;
+    const own = ownPackCents != null ? basePrice(ownPackCents, ownQty, ownUnit) : null;
+    if (!own) continue;
+    const ownBase = toBase(ownQty, ownUnit);
+
+    // Kandidaten: dieselbe Variante (immer identisch) plus freigegebene Mitglieder ihrer Gruppen.
+    const contexts = new Map(); // product_id -> { member, group }
+    contexts.set(it.product_id, { member: { approval: "identisch", bio_status: it.bio_status }, group: { base_unit: own.unit, require_bio: 0 } });
+    const groups = (
+      await env.DB.prepare(
+        `SELECT g.id, g.name, g.base_unit, g.require_bio FROM product_group_members m JOIN product_groups g ON g.id = m.group_id
+         WHERE m.product_id = ? AND g.active = 1 AND m.approval IN ('identisch', 'gleichwertig_freigegeben')`
+      )
+        .bind(it.product_id)
+        .all()
+    ).results;
+    for (const g of groups) {
+      if (g.base_unit !== own.unit) continue;
+      if (g.require_bio && effectiveBio(it.bio_status, it.display_name, it.brand) !== "ja") continue;
+      const ms = (
+        await env.DB.prepare(
+          `SELECT m.product_id, m.approval, p.bio_status FROM product_group_members m JOIN products p ON p.id = m.product_id WHERE m.group_id = ?`
+        )
+          .bind(g.id)
+          .all()
+      ).results;
+      for (const m of ms) if (!contexts.has(m.product_id) || g.require_bio) contexts.set(m.product_id, { member: m, group: g, via: g.name });
     }
+    const pts = await loadPricePoints(env, [...contexts.keys()]);
+    const names = new Map(
+      (await env.DB.prepare(`SELECT id, canonical_name, brand FROM products WHERE id IN (${[...contexts.keys()].map(() => "?").join(",")})`).bind(...contexts.keys()).all()).results.map((r) => [r.id, r])
+    );
 
     let best = null;
-    for (const [storeName, priceCents] of latestByStore) {
-      const diff = item.unit_price_cents - priceCents;
-      if (!best || Math.abs(diff) > Math.abs(best.diff)) best = { storeName, priceCents, diff };
+    for (const p of pts) {
+      if (p.store_id === storeId) continue;
+      const ctx = contexts.get(p.product_id);
+      const nm = names.get(p.product_id);
+      const ev = evaluatePoint({ ...p, name: nm?.canonical_name, brand: nm?.brand }, ctx.member, ctx.group, now);
+      if (!ev.counts || ev.base_price == null || p.is_offer) continue;
+      const otherPackCents = Math.round(ev.base_price * ownBase.amount * 100);
+      const diff = ownPackCents - otherPackCents;
+      if (!best || Math.abs(diff) > Math.abs(best.diff)) best = { storeName: p.store_name, otherPackCents, diff, via: ctx.via || null };
     }
     if (!best) continue;
-
     const diffAbs = Math.abs(best.diff);
-    const pct = best.priceCents ? (diffAbs / best.priceCents) * 100 : 0;
+    const pct = best.otherPackCents ? (diffAbs / best.otherPackCents) * 100 : 0;
     if (diffAbs < 5 || pct < 3) continue;
-
     alerts.push({
-      item_name: item.display_name,
-      current_price: fromCents(item.unit_price_cents),
+      item_name: it.display_name,
+      current_price: fromCents(ownPackCents),
       compare_store: best.storeName,
-      compare_price: fromCents(best.priceCents),
+      compare_price: fromCents(best.otherPackCents),
       direction: best.diff > 0 ? "teurer" : "günstiger",
       diff_amount: fromCents(diffAbs),
       diff_percent: Math.round(pct),
+      via_group: best.via,
     });
   }
-
   alerts.sort((a, b) => b.diff_amount - a.diff_amount);
   return alerts.slice(0, 5);
 }
@@ -1530,6 +1695,90 @@ export default {
             ...CORS,
           },
         });
+      }
+
+      // ---------- V2 Lieferung 2: Vergleichsgruppen ---------------------------------------
+      // GET /api/groups — alle Gruppen mit Mitgliederzahl und bestem gültigem Grundpreis.
+      if (method === "GET" && path === "/api/groups") {
+        const groups = (await env.DB.prepare(`SELECT * FROM product_groups WHERE active = 1 ORDER BY name`).all()).results;
+        const out = [];
+        for (const g of groups) {
+          const c = await buildGroupCompare(env, g);
+          const open = c.members.filter((m) => !APPROVED.includes(m.approval)).length;
+          out.push({ ...c.group, member_count: c.members.length, not_approved: open, best: c.best });
+        }
+        return json({ groups: out });
+      }
+
+      // POST /api/groups — neue Vergleichsgruppe.
+      if (method === "POST" && path === "/api/groups") {
+        const body = await request.json();
+        const name = String(body.name || "").trim();
+        if (!name) return err("name required", 400);
+        const baseUnit = BASE_UNITS.includes(body.base_unit) ? body.base_unit : "kg";
+        const cat = ITEM_CATEGORIES.includes(body.category) ? body.category : null;
+        const row = await env.DB.prepare(
+          `INSERT INTO product_groups (name, category, base_unit, require_bio, note) VALUES (?, ?, ?, ?, ?) RETURNING id`
+        )
+          .bind(name, cat, baseUnit, body.require_bio ? 1 : 0, body.note ? String(body.note).slice(0, 300) : null)
+          .first();
+        return json({ id: row.id }, 201);
+      }
+
+      let gm = path.match(/^\/api\/groups\/(\d+)$/);
+      if (gm && method === "PUT") {
+        const g = await env.DB.prepare(`SELECT * FROM product_groups WHERE id = ?`).bind(gm[1]).first();
+        if (!g) return err("Not found", 404);
+        const body = await request.json();
+        const has = (k) => Object.prototype.hasOwnProperty.call(body, k);
+        await env.DB.prepare(
+          `UPDATE product_groups SET name = ?, category = ?, base_unit = ?, require_bio = ?, note = ?, active = ? WHERE id = ?`
+        )
+          .bind(
+            has("name") && String(body.name).trim() ? String(body.name).trim() : g.name,
+            has("category") ? (ITEM_CATEGORIES.includes(body.category) ? body.category : null) : g.category,
+            has("base_unit") && BASE_UNITS.includes(body.base_unit) ? body.base_unit : g.base_unit,
+            has("require_bio") ? (body.require_bio ? 1 : 0) : g.require_bio,
+            has("note") ? (body.note ? String(body.note).slice(0, 300) : null) : g.note,
+            has("active") ? (body.active ? 1 : 0) : g.active,
+            gm[1]
+          )
+          .run();
+        return json({ updated: true });
+      }
+
+      // GET /api/groups/:id/compare
+      gm = path.match(/^\/api\/groups\/(\d+)\/compare$/);
+      if (gm && method === "GET") {
+        const g = await env.DB.prepare(`SELECT * FROM product_groups WHERE id = ?`).bind(gm[1]).first();
+        if (!g) return err("Not found", 404);
+        return json(await buildGroupCompare(env, g));
+      }
+
+      // PUT/DELETE /api/groups/:id/members/:productId — Mitglied aufnehmen bzw. Freigabe ändern.
+      gm = path.match(/^\/api\/groups\/(\d+)\/members\/(\d+)$/);
+      if (gm && method === "PUT") {
+        const g = await env.DB.prepare(`SELECT id FROM product_groups WHERE id = ?`).bind(gm[1]).first();
+        const prod = await env.DB.prepare(`SELECT id FROM products WHERE id = ?`).bind(gm[2]).first();
+        if (!g || !prod) return err("Gruppe oder Produkt nicht gefunden", 404);
+        const body = await request.json();
+        const approval = APPROVALS.includes(body.approval) ? body.approval : "unklar";
+        const before = await env.DB.prepare(`SELECT approval FROM product_group_members WHERE group_id = ? AND product_id = ?`).bind(gm[1], gm[2]).first();
+        await env.DB.batch([
+          env.DB.prepare(
+            `INSERT INTO product_group_members (product_id, group_id, approval, approved_at, note) VALUES (?, ?, ?, datetime('now'), ?)
+             ON CONFLICT(product_id, group_id) DO UPDATE SET approval = excluded.approval, approved_at = excluded.approved_at,
+               note = COALESCE(excluded.note, product_group_members.note)`
+          ).bind(gm[2], gm[1], approval, body.note ? String(body.note).slice(0, 300) : null),
+          env.DB.prepare(
+            `INSERT INTO audit_log (entity, entity_id, field, old_value, new_value, source) VALUES ('group_member', ?, ?, ?, ?, 'nutzer')`
+          ).bind(parseInt(gm[2], 10), `group:${gm[1]}:approval`, before ? before.approval : null, approval),
+        ]);
+        return json({ product_id: parseInt(gm[2], 10), group_id: parseInt(gm[1], 10), approval });
+      }
+      if (gm && method === "DELETE") {
+        await env.DB.prepare(`DELETE FROM product_group_members WHERE group_id = ? AND product_id = ?`).bind(gm[1], gm[2]).run();
+        return new Response(null, { status: 204, headers: CORS });
       }
 
       // GET /api/products — Produktverwaltung list: every canonical product with purchase

@@ -599,10 +599,13 @@
     <p class="subtitle">Artikel, Packungsmengen und Marktpreise.</p>
 
     <div class="seg" id="prodSeg">
-      <button type="button" data-view="list" class="active">Produktliste</button>
+      <button type="button" data-view="list" class="active">Liste</button>
       <button type="button" data-view="qty">Mengen</button>
-      <button type="button" data-view="prices">Marktpreise</button>
+      <button type="button" data-view="prices">Preise</button>
+      <button type="button" data-view="compare">Vergleich</button>
     </div>
+
+    <div id="prodView-compare" style="display:none;"><div id="cmpBody"></div></div>
 
     <div id="prodView-qty" style="display:none;">
       <div class="card">
@@ -969,7 +972,7 @@ function notice(type, text) {
 // from your own data, not a general market claim (per the same caution as the Preisvergleich).
 function priceAlertText(a) {
   const verb = a.direction === 'teurer' ? 'weniger' : 'mehr';
-  return `„${a.item_name}“ war hier ${fmtMoney(a.current_price)} — bei ${a.compare_store} zuletzt ${fmtMoney(a.compare_price)} (${a.diff_percent} % ${verb}).`;
+  return `„${a.item_name}“ war hier ${fmtMoney(a.current_price)} — bei ${a.compare_store} zuletzt ${fmtMoney(a.compare_price)} (${a.diff_percent} % ${verb})${a.via_group ? ` · Vergleich über Gruppe „${a.via_group}“ (freigegeben)` : ''}.`;
 }
 
 function renderPriceAlerts(alerts) {
@@ -2242,11 +2245,12 @@ function renderProductEditForm(product) {
 // ---------- Produkte: Umschalter, Mengen vervollständigen, Marktpreise (V2) ----------
 function setProdView(view) {
   document.querySelectorAll('#prodSeg button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
-  ['list', 'qty', 'prices'].forEach((v) => {
+  ['list', 'qty', 'prices', 'compare'].forEach((v) => {
     document.getElementById('prodView-' + v).style.display = v === view ? 'block' : 'none';
   });
   if (view === 'qty') loadQuantities();
   if (view === 'prices') loadPriceView();
+  if (view === 'compare') loadCompare();
 }
 document.querySelectorAll('#prodSeg button').forEach((b) => b.addEventListener('click', () => setProdView(b.dataset.view)));
 
@@ -2264,6 +2268,188 @@ function bioBadgeHtml(status, suggestion) {
   return '';
 }
 const SPINNER_HTML = '<div class="status"><span class="spinner"></span>Lade …</div>';
+
+// ----- Vergleich: Vergleichsgruppen, Freigaben, Grundpreise (V2 Lieferung 2) -----
+const APPROVAL_LABELS = {
+  identisch: 'identisch',
+  gleichwertig_freigegeben: 'gleichwertig (freigegeben)',
+  test_offen: 'Geschmackstest offen',
+  abgelehnt: 'abgelehnt',
+  unklar: 'unklar',
+};
+const STATUS_BADGE = {
+  'vergleichbar': 'badge-ok',
+  'Geschmackstest offen': 'badge-accent',
+  'Bio-Abweichung': 'badge-warning',
+  'Menge fehlt': 'badge-warning',
+  'Preis veraltet': 'badge-muted',
+  'nicht vergleichbar': 'badge-muted',
+};
+let cmpGroupId = null;
+
+function bestLine(b) {
+  if (!b) return '<span class="muted">Noch kein vergleichbarer Preis – Mengen, Bio-Status und Freigaben klären.</span>';
+  return `Bester gültiger Preis: <strong>${fmtMoney(b.base_price)}/${b.base_unit}</strong> · ${escHtml(b.store_name)} · ${escHtml(b.product_name)} (${isoToDe(b.observed_at)})`;
+}
+
+async function loadCompare() {
+  const el = document.getElementById('cmpBody');
+  el.innerHTML = SPINNER_HTML;
+  try {
+    if (cmpGroupId) {
+      renderGroupDetail(await apiGet('/api/groups/' + cmpGroupId + '/compare'));
+    } else {
+      renderGroupList((await apiGet('/api/groups')).groups);
+    }
+  } catch (e) {
+    el.innerHTML = notice('warning', friendlyError('load', e));
+  }
+}
+
+function renderGroupList(groups) {
+  const el = document.getElementById('cmpBody');
+  el.innerHTML = `
+    <div class="card">
+      <h3>Vergleichsgruppen</h3>
+      <p class="card-hint">Eine Gruppe fasst Varianten zusammen, die für denselben Zweck taugen könnten (z. B. „Bio-Paprika rot"). Ob eine Variante wirklich als Ersatz zählt, entscheidest du mit der Freigabe – ungeprüfte Alternativen werden nie als Ersparnis gerechnet.</p>
+      <button type="button" class="secondary" id="btnNewGroup">+ Neue Gruppe</button>
+      <form id="newGroupForm" style="display:none; margin-top:12px;">
+        <input name="name" placeholder="Name, z. B. Bio-Paprika rot" required>
+        <div class="flex" style="margin-top:8px;">
+          <select name="base_unit"><option value="kg">Preis je kg</option><option value="l">Preis je Liter</option><option value="Stück">Preis je Stück</option></select>
+          <select name="category">${itemCategoryOptionsHtml('')}</select>
+        </div>
+        <label class="v2-check"><input type="checkbox" name="require_bio"> Bio ist Pflicht (konventionell ist keine Alternative)</label>
+        <button type="submit" class="primary" style="margin-top:10px;">Gruppe anlegen</button>
+      </form>
+    </div>
+    <div class="card">${groups.length ? groups.map((g) => `
+      <div class="v2-row" data-gid="${g.id}" style="cursor:pointer;">
+        <div class="v2-row-title">${escHtml(g.name)} ${g.require_bio ? '<span class="badge badge-ok">Bio Pflicht</span>' : ''} <span class="badge badge-muted">je ${g.base_unit}</span></div>
+        <div class="v2-row-meta">${g.member_count} Produkte${g.not_approved ? ` · ${g.not_approved} noch nicht freigegeben` : ''}<br>${bestLine(g.best.normal)}${g.best.offer ? `<br>Angebot: ${fmtMoney(g.best.offer.base_price)}/${g.best.offer.base_unit} · ${escHtml(g.best.offer.store_name)}` : ''}</div>
+      </div>`).join('') : '<p class="muted">Noch keine Gruppen.</p>'}</div>`;
+  document.getElementById('btnNewGroup').addEventListener('click', () => {
+    const f = document.getElementById('newGroupForm');
+    f.style.display = f.style.display === 'none' ? 'block' : 'none';
+  });
+  document.getElementById('newGroupForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const f = ev.target;
+    try {
+      const r = await apiSend('POST', '/api/groups', {
+        name: f.name.value,
+        base_unit: f.base_unit.value,
+        category: f.category.value || null,
+        require_bio: f.require_bio.checked,
+      });
+      cmpGroupId = r.id;
+      loadCompare();
+    } catch (e) {
+      showToast(friendlyError('save', e), 'danger');
+    }
+  });
+  el.querySelectorAll('.v2-row[data-gid]').forEach((row) =>
+    row.addEventListener('click', () => {
+      cmpGroupId = parseInt(row.dataset.gid, 10);
+      loadCompare();
+    })
+  );
+}
+
+function renderGroupDetail(d) {
+  const el = document.getElementById('cmpBody');
+  const g = d.group;
+  const statusCounts = {};
+  d.members.forEach((m) => m.points.forEach((p) => { statusCounts[p.status] = (statusCounts[p.status] || 0) + 1; }));
+  const approvalOptions = (sel) => Object.entries(APPROVAL_LABELS).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v}</option>`).join('');
+  el.innerHTML = `
+    <span class="back-link" id="cmpBack">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+      Alle Gruppen
+    </span>
+    <div class="card">
+      <h3>${escHtml(g.name)}</h3>
+      <p class="v2-row-meta" style="margin:0 0 8px;">${bestLine(d.best.normal)}${d.best.offer ? `<br>Angebot: ${fmtMoney(d.best.offer.base_price)}/${d.best.offer.base_unit} · ${escHtml(d.best.offer.store_name)}` : ''}</p>
+      ${g.note ? `<p class="card-hint">${escHtml(g.note)}</p>` : ''}
+      <div class="flex" style="margin-top:8px;">
+        <select id="cmpUnit"><option value="kg" ${g.base_unit === 'kg' ? 'selected' : ''}>Preis je kg</option><option value="l" ${g.base_unit === 'l' ? 'selected' : ''}>Preis je Liter</option><option value="Stück" ${g.base_unit === 'Stück' ? 'selected' : ''}>Preis je Stück</option></select>
+        <label class="v2-check" style="margin:0;"><input type="checkbox" id="cmpBio" ${g.require_bio ? 'checked' : ''}> Bio Pflicht</label>
+      </div>
+      <button type="button" class="secondary" id="cmpSaveGroup" style="margin-top:10px;">Gruppe speichern</button>
+    </div>
+    <div class="card">
+      <h3>Produkte in dieser Gruppe</h3>
+      <p class="card-hint">Gewertet wird nur, was Menge, Bio-Status und Freigabe erfüllt. „Menge fehlt": im Tab Mengen ergänzen. „Bio ungeklärt": im Produkt unter Produktliste → Bio setzen.</p>
+      ${d.members.map((m) => `
+        <div class="v2-row" data-pid="${m.product_id}">
+          <div class="v2-row-title">${escHtml(m.name)} ${m.brand ? `<span class="badge badge-muted">${escHtml(m.brand)}</span>` : ''} ${bioBadgeHtml(m.bio_status || (m.bio_effective === 'ja' ? 'ja' : null), m.bio_suggestion)}</div>
+          <div class="v2-inputs" style="grid-template-columns:1fr auto;">
+            <select class="cmp-approval" aria-label="Freigabe">${approvalOptions(m.approval)}</select>
+            <button type="button" class="text-btn cmp-remove">Entfernen</button>
+          </div>
+          ${m.points.length ? m.points.map((p) => `
+            <div class="v2-row-meta" style="margin-top:6px;">
+              ${escHtml(p.store_name)} · ${isoToDe(p.observed_at)} · ${fmtMoney(p.price)}${fmtPackTxt(p.pack_qty, p.pack_unit) ? ' / ' + fmtPackTxt(p.pack_qty, p.pack_unit) : ''}${p.base_price != null ? ` = <strong>${fmtMoney(p.base_price)}/${p.base_unit}</strong>` : ''}${p.is_offer ? ' (Angebot)' : ''}
+              <span class="badge ${STATUS_BADGE[p.status] || 'badge-muted'}">${p.status}</span>${p.detail ? ` <span class="muted" style="font-size:12px;">${escHtml(p.detail)}</span>` : ''}
+            </div>`).join('') : '<div class="v2-row-meta" style="margin-top:6px;">Noch kein Preis bekannt.</div>'}
+        </div>`).join('') || '<p class="muted">Noch keine Produkte.</p>'}
+    </div>
+    <div class="card">
+      <h3>Produkt hinzufügen</h3>
+      <input id="cmpSearch" placeholder="Produkt suchen …">
+      <div id="cmpSearchResult" style="margin-top:8px;"></div>
+    </div>
+    <div class="card"><button type="button" class="danger-text" id="cmpHide" style="padding-left:0;">Gruppe ausblenden</button></div>`;
+  document.getElementById('cmpBack').addEventListener('click', () => { cmpGroupId = null; loadCompare(); });
+  document.getElementById('cmpSaveGroup').addEventListener('click', async () => {
+    try {
+      await apiSend('PUT', '/api/groups/' + g.id, { base_unit: document.getElementById('cmpUnit').value, require_bio: document.getElementById('cmpBio').checked });
+      showToast('Gruppe gespeichert.', 'success');
+      loadCompare();
+    } catch (e) { showToast(friendlyError('save', e), 'danger'); }
+  });
+  document.getElementById('cmpHide').addEventListener('click', async () => {
+    if (!confirm('Gruppe ausblenden? Die Zuordnungen bleiben erhalten.')) return;
+    try { await apiSend('PUT', '/api/groups/' + g.id, { active: false }); cmpGroupId = null; loadCompare(); }
+    catch (e) { showToast(friendlyError('save', e), 'danger'); }
+  });
+  el.querySelectorAll('.cmp-approval').forEach((sel) =>
+    sel.addEventListener('change', async () => {
+      const pid = sel.closest('.v2-row').dataset.pid;
+      try {
+        await apiSend('PUT', `/api/groups/${g.id}/members/${pid}`, { approval: sel.value });
+        showToast('Freigabe gespeichert.', 'success');
+        const sc = window.scrollY;
+        await loadCompare();
+        window.scrollTo(0, sc);
+      } catch (e) { showToast(friendlyError('save', e), 'danger'); }
+    })
+  );
+  el.querySelectorAll('.cmp-remove').forEach((btn) =>
+    btn.addEventListener('click', async () => {
+      const pid = btn.closest('.v2-row').dataset.pid;
+      try { await apiDelete(`/api/groups/${g.id}/members/${pid}`); loadCompare(); }
+      catch (e) { showToast(friendlyError('save', e), 'danger'); }
+    })
+  );
+  let searchTimer = null;
+  document.getElementById('cmpSearch').addEventListener('input', (ev) => {
+    clearTimeout(searchTimer);
+    const q = ev.target.value.trim();
+    const out = document.getElementById('cmpSearchResult');
+    if (q.length < 2) { out.innerHTML = ''; return; }
+    searchTimer = setTimeout(async () => {
+      try {
+        const { products } = await apiGet('/api/products?limit=15&search=' + encodeURIComponent(q));
+        out.innerHTML = products.map((p) => `<div class="v2-row" data-pid="${p.id}"><div class="v2-row-title">${escHtml(p.canonical_name)} ${p.brand ? `<span class="badge badge-muted">${escHtml(p.brand)}</span>` : ''}</div><div class="v2-row-meta">${p.purchase_count}× gekauft</div><button type="button" class="text-btn cmp-add" style="padding-left:0;">Zur Gruppe hinzufügen (unklar)</button></div>`).join('') || '<p class="muted">Nichts gefunden.</p>';
+        out.querySelectorAll('.cmp-add').forEach((b) => b.addEventListener('click', async () => {
+          try { await apiSend('PUT', `/api/groups/${g.id}/members/${b.closest('.v2-row').dataset.pid}`, { approval: 'unklar' }); loadCompare(); }
+          catch (e) { showToast(friendlyError('save', e), 'danger'); }
+        }));
+      } catch (e) { out.innerHTML = notice('warning', friendlyError('load', e)); }
+    }, 350);
+  });
+}
 
 // ----- Mengen vervollständigen -----
 async function loadQuantities(quiet) {
@@ -2575,7 +2761,7 @@ function renderPlanList() {
   const badge = { ueberfaellig: '<span class="badge badge-warning">überfällig</span>', bald: '<span class="badge badge-accent">bald fällig</span>', inaktiv: '<span class="badge badge-muted">länger nicht gekauft</span>' };
   el.innerHTML = visible.map((p) => {
     const parts = [`alle ~${p.interval_days} ${p.interval_days === 1 ? 'Tag' : 'Tage'}`, `zuletzt ${agoText(p.days_since_last)}`];
-    if (p.typical_price != null) parts.push(p.price_variable ? 'Preis nach Gewicht' : `Ø ${fmtMoney(p.typical_price)}`);
+    if (p.typical_price != null) parts.push(p.price_variable ? `Preis schwankt, Ø ${fmtMoney(p.typical_price)}` : `Ø ${fmtMoney(p.typical_price)}`);
     const sub = [p.brand, p.package_size ? `${p.package_size} ${p.package_unit || ''}`.trim() : null].filter(Boolean).join(' · ');
     const perMonth = (p.purchases_12m / 12).toLocaleString('de-DE', { maximumFractionDigits: 1 });
     const freq = `${p.purchase_count}× gekauft · ca. ${perMonth}× pro Monat (letzte 12 Monate)`;
@@ -2611,10 +2797,8 @@ function renderPlanShopping() {
   }
   el.innerHTML = items.map((p) => {
     const qty = planQty(p);
-    const sub = [p.brand, p.typical_price != null && !p.price_variable ? `bisher ~${fmtMoney(p.typical_price)}` : null, p.usual_store ? `meist bei ${p.usual_store}` : null].filter(Boolean).join(' · ');
-    const links = p.price_variable
-      ? '<div class="muted" style="margin-top:6px;">Preis nach Gewicht – ein Preisvergleich ist hier nur eingeschränkt sinnvoll.</div>'
-      : `<div class="shop-links">${shopLinks(p).map(([label, href]) => `<a href="${href}" target="_blank" rel="noopener">${label}</a>`).join('')}</div>`;
+    const sub = [p.brand, p.typical_price != null ? `bisher ~${fmtMoney(p.typical_price)}${p.price_variable ? ' (Preis schwankt – Vergleich über €/kg)' : ''}` : null, p.usual_store ? `meist bei ${p.usual_store}` : null].filter(Boolean).join(' · ');
+    const links = `<div class="shop-links">${shopLinks(p).map(([label, href]) => `<a href="${href}" target="_blank" rel="noopener">${label}</a>`).join('')}</div>`;
     return `<div class="shop-item">
       <div class="shop-item-head">
         <div class="shop-item-name">${escHtml(p.name)}<div class="muted" style="font-size:13px; font-weight:400;">${escHtml(sub)}</div></div>
@@ -2636,7 +2820,7 @@ function renderPlanShopping() {
 function planAsText() {
   const lines = planItems().map((p) => {
     const qty = planQty(p);
-    const extra = [p.brand && !p.name.toLowerCase().includes(p.brand.toLowerCase()) ? p.brand : null, p.typical_price != null && !p.price_variable ? `bisher ~${fmtMoney(p.typical_price)}` : null].filter(Boolean).join(', ');
+    const extra = [p.brand && !p.name.toLowerCase().includes(p.brand.toLowerCase()) ? p.brand : null, p.typical_price != null ? `bisher ~${fmtMoney(p.typical_price)}` : null].filter(Boolean).join(', ');
     return `- ${qty != null ? qty + '× ' : ''}${p.name}${extra ? ` (${extra})` : ''}`;
   });
   return `Einkaufsliste ${new Date().toLocaleDateString('de-DE')}\n${lines.join('\n')}`;

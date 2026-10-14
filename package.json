@@ -8,7 +8,7 @@
     "deploy:pages": "wrangler pages deploy frontend",
     "db:migrate:local": "wrangler d1 migrations apply kassenbon-tracker-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply kassenbon-tracker-db --remote",
-    "test": "node --test worker/test/pack.test.js"
+    "test": "node --test worker/test/pack.test.js worker/test/compare.test.js"
   },
   "devDependencies": {
     "wrangler": "^3.0.0"

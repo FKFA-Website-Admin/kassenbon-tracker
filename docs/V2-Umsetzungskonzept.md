@@ -157,3 +157,14 @@ wird als reine Funktionen gebaut, die sich ohne Datenbank testen lassen.
   Marktlisten in den Tab „Planung". Der Umbau auf Übersicht / Bon erfassen / Einkaufen /
   Produkte & Preise / Mehr erfolgt einmalig in Lieferung 4.
 - **E6 – Veraltete Preise: ja**, Startwert 60 Tage, Angebote separat und nach Enddatum ungültig.
+
+## 7. Umsetzungsstand
+
+- **Lieferung 0 und 1: umgesetzt** (14.10.2026): Backup und Wiederherstellungstest, Märkte
+  bereinigt, Migration 0005, Mengenerkennung und -nachpflege, manuelle Marktpreise, CSV-Export.
+- **Lieferung 2: umgesetzt** (14.10.2026): Migration 0006, Vergleichsgruppen mit Freigabe und
+  Bio-Pflicht, Grundpreisvergleich mit ausdrücklichem Status, Preis-Hinweis auf neuer Logik,
+  sieben vorbelegte Gruppen. **Abweichung vom Konzept:** `products.merged_into_id` (Varianten per
+  Weiterleitung zusammenführen) ist zurückgestellt, weil es Planung, Mengenpflege und Produktliste
+  berührt; die Gruppen fangen Dubletten auf. Nachholen, wenn es im Alltag stört.
+- **Offen:** Lieferung 3 (optimierte Marktlisten), Lieferung 4 (dynamische Planung, Navigation).

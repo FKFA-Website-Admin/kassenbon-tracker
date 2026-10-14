@@ -341,6 +341,41 @@ als Alternative zugeordnet. Neue Preise werden als Verlauf **angehängt**, alte 
 überschrieben. „Alle Marktpreise als CSV laden" exportiert Bon- und Marktpreise mit
 Grundpreis, Bio, Quelle und Datum für Excel.
 
+### Produkte-Tab: Vergleich (Vergleichsgruppen)
+
+**Ziel**: Preise verschiedener Varianten fair vergleichen — nach Grundpreis (€/kg, €/l,
+€/Stück), nicht nach Packungspreis — und dabei nur Alternativen werten, die du akzeptierst.
+
+**Aufbau**: Im Tab „Produkte" auf **Vergleich** tippen. Eine **Vergleichsgruppe** fasst
+Varianten zusammen, die für denselben Zweck taugen könnten, z. B. „Bio-Paprika rot" oder
+„Haferdrink (Oatly Barista)". Je Gruppe legst du die Einheit für den Grundpreis fest und ob
+**Bio Pflicht** ist. Jedes Produkt in der Gruppe hat eine **Freigabe**:
+
+| Freigabe | Bedeutung |
+|---|---|
+| identisch | dasselbe Produkt (z. B. andere Schreibweise auf dem Bon) |
+| gleichwertig (freigegeben) | du akzeptierst es als Ersatz |
+| Geschmackstest offen | günstiger Kandidat, noch nicht probiert – wird **nicht** als Ersparnis gerechnet |
+| abgelehnt / unklar | wird nicht gewertet |
+
+Jeder Preis in der Gruppe trägt einen ausdrücklichen **Status**: *vergleichbar*,
+*Geschmackstest offen*, *Bio-Abweichung* (bei Bio-Pflicht: konventionell oder Bio ungeklärt),
+*Menge fehlt*, *Preis veraltet* (älter als 60 Tage oder Angebot abgelaufen) oder *nicht
+vergleichbar* (falsche Einheit, abgelehnt, Freigabe unklar). Als **bester Preis** zählt nur
+der niedrigste Grundpreis mit Status *vergleichbar*; Angebote werden getrennt ausgewiesen.
+Neue Produkte starten immer als „unklar". „Bio Greno"/„Biogreno" gelten auch ohne gesetztes
+Bio-Feld als Bio; „Bio" im Namen ist dagegen nur ein Vorschlag.
+
+**Vorbelegte Gruppen**: Haferdrink (Oatly Barista; My Vay als Geschmackstest offen, keine
+Sojadrinks), Bio-Paprika rot, Chips Paprika/Ungarisch, Bio-Olivenöl extra nativ, Äpfel (süß,
+knackig), Stremellachs und Bier alkoholfrei (Störtebeker). Nur Schreibvarianten desselben
+Artikels sind als „identisch" eingetragen – alles andere wartet auf deine Entscheidung.
+
+**Preis-Hinweis nach dem Speichern**: Er nutzt jetzt dieselbe Logik. Verglichen wird nur mit
+bestätigter Menge (Grundpreis), derselben Variante oder freigegebenen Gruppenmitgliedern, bei
+Bio-Pflicht nur mit Bio und nur mit frischen Preisen. Bei unbekannter Menge, Bio-Abweichung
+oder ungetesteten Alternativen erscheint kein Hinweis.
+
 ### Planung-Tab: Einkaufsplanung
 
 **Ziel**: Aus deinen bisherigen Bons eine Einkaufsliste ableiten — mit den Artikeln,
@@ -376,9 +411,8 @@ vorausgewählt; deine Änderungen merkt sich das Gerät. „Auswahl auf Fällige
 zurücksetzen" stellt den Ausgangszustand wieder her.
 
 **Obst und Gemüse nach Gewicht**: Artikel, deren Preis stark schwankt (typisch für
-lose Ware wie Äpfel oder Möhren), sind mit „nach Gewicht" markiert. Dort gibt es
-keine Mengenangabe und keine Suchlinks, weil ein Preisvergleich für lose Ware nicht
-sinnvoll ist.
+lose Ware wie Äpfel oder Möhren), haben keine Stückzahl („nach Gewicht"). Ein Preisvergleich
+ist trotzdem sinnvoll – über den Preis je kg –, deshalb gibt es auch hier die Suchlinks.
 
 **Wichtig**: Der Tab liefert die *Liste* und die Suchwege. Die eigentlichen
 Online-Preise ruft die App nicht ab — dafür gibt es keine zuverlässige Schnittstelle,
@@ -488,6 +522,8 @@ der sich gezielt nach günstigeren Bezugsquellen suchen lässt.
   Export (Text/CSV) und Suchlinks zu Preisvergleichsdiensten
 - Packungsmengen je Bonposition (aus dem Bontext, nie geraten), Nachpflege „Mengen
   vervollständigen", Bio-Status je Produktvariante (mit Namensvorschlag)
+- Vergleichsgruppen mit Freigabe je Variante, Bio-Pflicht und Grundpreisvergleich (€/kg, €/l,
+  €/Stück); Preis-Hinweis nutzt dieselbe Logik
 - Manuell erfasste Marktpreise ohne Bon (mit Verlauf, Angebot, Eigenmarken-Alternativen)
   und CSV-Export aller Preise mit Grundpreis
 - Installierbar als App (PWA) auf dem Smartphone
@@ -497,9 +533,9 @@ der sich gezielt nach günstigeren Bezugsquellen suchen lässt.
 **Fertig und produktiv im Einsatz**: der komplette Erfassungs-Workflow, die
 Datenkategorisierung, das Auswertungs-Dashboard, Markt- und Produktverwaltung, der
 Preis-Hinweis beim Speichern, die Einkaufsplanung sowie (V2, Lieferung 1) Packungsmengen,
-Mengen-Nachpflege und manuelle Marktpreise. Die weiteren V2-Schritte (Vergleichsgruppen,
-Grundpreisvergleich mit Bio-/Freigaberegeln, optimierte Marktlisten, neue Navigation) sind in
-`docs/V2-Umsetzungskonzept.md` geplant.
+Mengen-Nachpflege und manuelle Marktpreise, (Lieferung 2) Vergleichsgruppen mit Bio- und
+Freigaberegeln. Die weiteren V2-Schritte (optimierte Marktlisten, dynamische Einkaufsplanung,
+neue Navigation) sind in `docs/V2-Umsetzungskonzept.md` geplant.
 
 **Bewusst zurückgestellt** (Datenbasis noch zu gering oder geringere Priorität):
 
@@ -615,6 +651,15 @@ Preis in Cent, Bio, Datum, Quelle, Angebot, optional `alt_for_product_id`); Bon-
 nicht kopiert, sondern aus `items` gelesen (kein Doppelzählen). `audit_log` protokolliert
 Korrekturen (alter/neuer Wert, Herkunft). Rechenlogik (Mengenerkennung, Grundpreis,
 Bio-Vorschlag) liegt als reine Funktionen in `worker/src/pack.js` (Tests: `npm test`).
+
+**Vergleichsgruppen (Migration 0006):** `product_groups` (Name, Kategorie, `base_unit` kg/l/Stück,
+`require_bio`, aktiv) und `product_group_members` (Produktvariante, Gruppe, `approval`:
+`identisch`, `gleichwertig_freigegeben`, `test_offen`, `abgelehnt`, `unklar`). Ein Produkt kann in
+mehreren Gruppen sein; die Freigabe gilt je Gruppe. Die Bewertung eines Preispunkts
+(`worker/src/compare.js`, reine Funktionen mit Tests) prüft in dieser Reihenfolge: Menge bestätigt →
+Einheit passt → Bio-Pflicht → Freigabe → Frische. Nur Status „vergleichbar" zählt für den besten
+Preis. Das Zusammenführen doppelter Produktvarianten per Weiterleitung ist noch nicht umgesetzt;
+Gruppen fangen Dubletten vorerst auf.
 
 **Marktkategorien** (`stores.category`, im Code `STORE_CATEGORIES`): Supermarkt,
 Bäckerei, Restaurant, Café, Baumarkt, Drogerie, Tankstelle, Sonstiges. Die Liste
@@ -741,6 +786,10 @@ guten Namen nicht auf „esn designer bar" zurückstufen.
 | POST | `/api/quantities/backfill` | Einmalige Nachrüstung der Altdaten (`dry_run` = Standard) |
 | GET | `/api/prices/market-list?store_id=` | Erfassungsliste eines Marktes mit letztem Preis (Bon oder manuell) |
 | POST | `/api/prices` | Marktpreis erfassen (hängt an, überschreibt nie) |
+| GET / POST | `/api/groups` | Vergleichsgruppen auflisten (mit bestem gültigem Grundpreis) / anlegen |
+| PUT | `/api/groups/:id` | Gruppe ändern (Name, Einheit, Bio-Pflicht, ausblenden) |
+| GET | `/api/groups/:id/compare` | Varianten mit Preispunkten, Grundpreis und Status |
+| PUT / DELETE | `/api/groups/:id/members/:productId` | Variante aufnehmen / Freigabe ändern / entfernen |
 | GET | `/api/prices/export.csv` | Alle Preispunkte mit Grundpreis, Bio, Quelle, Datum |
 
 ## Frontend-Architektur
@@ -869,7 +918,8 @@ Kassenbon-Tracker/
 │   ├── 0002_categories.sql
 │   ├── 0003_store_merge.sql
 │   ├── 0004_product_chain_extensions.sql
-│   └── 0005_quantities_prices.sql
+│   ├── 0005_quantities_prices.sql
+│   └── 0006_product_groups.sql
 ├── worker/src/index.js     Die gesamte API (Routing + Logik)
 ├── frontend/
 │   ├── index.html           Die gesamte App-Oberfläche
@@ -990,7 +1040,8 @@ Vor Migrationen und größeren Änderungen: `npx wrangler d1 export kassenbon-tr
 Wiederherstellungstest ohne Eingriff in die echte Datenbank: die SQL-Datei in eine lokale
 SQLite-Datei laden (z. B. mit `sqlite3` oder Python `executescript`) und Zeilenzahlen sowie
 Summen vergleichen; das gleiche Verfahren eignet sich, um neue Migrationen vorab zu testen.
-Neu: `npm test` führt die Tests der Rechenlogik (`worker/test/pack.test.js`) aus.
+`npm test` führt die Tests der Rechenlogik aus (`worker/test/pack.test.js` und
+`worker/test/compare.test.js`).
 
 ## Bekannte Betriebseigenheiten
 
