@@ -368,6 +368,10 @@
   .plan-row-main { flex: 1; min-width: 0; }
   .plan-row-title { font-weight: 600; font-size: 15px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .plan-row-meta { color: var(--text-secondary); font-size: 13px; margin-top: 3px; }
+  .menu-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 56px; padding: 6px 2px; background: none; border: none; border-bottom: 1px solid var(--border); color: var(--text); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; text-align: left; }
+  .menu-row:last-child { border-bottom: none; }
+  .menu-row .sub { display: block; font-size: 13px; font-weight: 400; color: var(--text-secondary); margin-top: 2px; }
+  #moreBack { align-items: center; gap: 4px; margin-bottom: 10px; cursor: pointer; }
   .item-row-pack { display: grid; grid-template-columns: auto 84px 92px 1fr; gap: 6px; margin-top: 8px; align-items: center; }
   .item-row-pack .pack-label { font-size: 12px; color: var(--text-secondary); }
   .item-row-pack input, .item-row-pack select { min-height: 44px; padding: 0 8px; font-size: 13px; background: var(--card); }
@@ -470,7 +474,33 @@
 <header><span class="app-title">Bon-Reader</span></header>
 
 <main>
-  <section id="tab-capture" class="tab active">
+  <div class="back-link" id="moreBack" style="display:none;">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+    Mehr
+  </div>
+
+  <section id="tab-home" class="tab active">
+    <h1>Übersicht</h1>
+    <p class="subtitle">Nächster Einkauf, Sparpotenzial und offene Aufgaben.</p>
+    <div id="homeBody"></div>
+  </section>
+
+  <section id="tab-more" class="tab">
+    <h1>Mehr</h1>
+    <p class="subtitle">Historie, Auswertungen und Verwaltung.</p>
+    <div class="card">
+      <button type="button" class="menu-row" data-go="tab-receipts"><span>Bons &amp; Historie<span class="sub">Alle erfassten Kassenbons ansehen und bearbeiten</span></span><span aria-hidden="true">›</span></button>
+      <button type="button" class="menu-row" data-go="tab-analytics"><span>Auswertungen<span class="sub">Ausgaben, Verlauf, Märkte und Kategorien</span></span><span aria-hidden="true">›</span></button>
+      <button type="button" class="menu-row" data-go="tab-markets"><span>Märkte verwalten<span class="sub">Ketten und Filialen im Vergleich</span></span><span aria-hidden="true">›</span></button>
+    </div>
+    <div class="card">
+      <h3>Export und Einstellungen</h3>
+      <button type="button" class="menu-row" id="btnMoreCsv"><span>Marktpreise als CSV<span class="sub">Alle Preise mit Grundpreis, Bio, Quelle und Datum</span></span><span aria-hidden="true">›</span></button>
+      <button type="button" class="menu-row" id="btnMoreSettings"><span>Einstellungen Einkaufsoptimierung<span class="sub">Basismarkt, Mindestersparnis, Rhythmus, Preisalter</span></span><span aria-hidden="true">›</span></button>
+    </div>
+  </section>
+
+  <section id="tab-capture" class="tab">
     <h1>Bon erfassen</h1>
     <p class="subtitle">Fotografiere einen Kassenbon – die App liest Markt, Artikel und Preise automatisch aus.</p>
 
@@ -595,8 +625,8 @@
   </section>
 
   <section id="tab-products" class="tab">
-    <h1>Produkte</h1>
-    <p class="subtitle">Artikel, Packungsmengen und Marktpreise.</p>
+    <h1>Produkte &amp; Preise</h1>
+    <p class="subtitle">Artikel, Packungsmengen, Marktpreise und Vergleiche.</p>
 
     <div class="seg" id="prodSeg">
       <button type="button" data-view="list" class="active">Liste</button>
@@ -659,17 +689,19 @@
   </section>
 
   <section id="tab-planning" class="tab">
-    <h1>Einkaufsplanung</h1>
-    <p class="subtitle">Deine Stammartikel aus den bisherigen Bons. Fälliges ist vorausgewählt.</p>
+    <h1>Einkaufen</h1>
+    <p class="subtitle">Was du brauchst – und wo es sich lohnt, es zu kaufen.</p>
 
     <div class="seg" id="planSeg">
-      <button type="button" data-view="select" class="active">Meine Auswahl</button>
+      <button type="button" data-view="next" class="active">Nächster Einkauf</button>
+      <button type="button" data-view="select">Auswahl</button>
       <button type="button" data-view="markets">Marktlisten</button>
     </div>
 
+    <div id="planView-next"><div id="nextBody"></div></div>
     <div id="planView-markets" style="display:none;"><div id="marketBody"></div></div>
 
-    <div id="planView-select">
+    <div id="planView-select" style="display:none;">
     <div class="card">
       <h3>Einkaufsliste</h3>
       <p class="card-hint">Aus deiner Auswahl unten. Die Suchlinks öffnen die Preissuche für den jeweiligen Artikel.</p>
@@ -678,6 +710,13 @@
         <button type="button" class="secondary" id="btnPlanCopy">Liste kopieren</button>
         <button type="button" class="secondary" id="btnPlanCsv">Als CSV laden</button>
       </div>
+    </div>
+
+    <div class="card">
+      <h3>Weiteres Produkt hinzufügen</h3>
+      <p class="card-hint">Auch Artikel, die keine Stammartikel sind.</p>
+      <input id="planAddSearch" placeholder="Produkt suchen …">
+      <div id="planAddResult" style="margin-top:8px;"></div>
     </div>
 
     <div class="card">
@@ -849,29 +888,25 @@
 </main>
 
 <nav>
-  <button data-tab="tab-capture" class="active">
+  <button data-tab="tab-home" class="active">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5h4v5"/></svg>
+    Übersicht
+  </button>
+  <button data-tab="tab-capture">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="14" r="3.4"/></svg>
     Erfassen
   </button>
-  <button data-tab="tab-receipts">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-2.5-1.5L13 21l-1-1.4-1 1.4-2.5-1.5L6 21V3Z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
-    Bons
-  </button>
-  <button data-tab="tab-markets">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V9l8-5 8 5v12"/><path d="M9 21v-6h6v6M4 21h16"/></svg>
-    Märkte
+  <button data-tab="tab-planning">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11l2 2 4-4M9 17h6"/></svg>
+    Einkaufen
   </button>
   <button data-tab="tab-products">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 8 12 3 4 8v12h16Z"/><path d="M8 21v-6h8v6"/></svg>
     Produkte
   </button>
-  <button data-tab="tab-planning">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11l2 2 4-4M9 17h6"/></svg>
-    Planung
-  </button>
-  <button data-tab="tab-analytics">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M12 20V4M20 20v-7"/><path d="M4 20h16"/></svg>
-    Auswertung
+  <button data-tab="tab-more">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+    Mehr
   </button>
 </nav>
 
@@ -1026,7 +1061,7 @@ function renderQtyHint(n) {
   document.getElementById('btnQtyLater').addEventListener('click', () => renderQtyHint(0));
   document.getElementById('btnQtyNow').addEventListener('click', () => {
     renderQtyHint(0);
-    document.querySelector('[data-tab="tab-products"]').click();
+    goTab('tab-products');
     setProdView('qty');
   });
 }
@@ -1079,20 +1114,7 @@ window.addEventListener('online', updateOnlineStatus);
 window.addEventListener('offline', updateOnlineStatus);
 updateOnlineStatus();
 
-// ---------- Tab navigation ----------
-document.querySelectorAll('nav button').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('nav button').forEach((b) => b.classList.remove('active'));
-    document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
-    btn.classList.add('active');
-    document.getElementById(btn.dataset.tab).classList.add('active');
-    if (btn.dataset.tab === 'tab-receipts') loadReceiptsList();
-    if (btn.dataset.tab === 'tab-analytics') loadAnalytics();
-    if (btn.dataset.tab === 'tab-markets') loadMarkets();
-    if (btn.dataset.tab === 'tab-products') loadProducts();
-    if (btn.dataset.tab === 'tab-planning') loadPlanning();
-  });
-});
+// ---------- Tab navigation: siehe activateTab() unten ----------
 
 // ---------- Capture / Parse / Confirm ----------
 async function compressImage(file, maxLongEdge = 1600, quality = 0.8) {
@@ -1271,7 +1293,7 @@ async function loadReceiptsList() {
           <button class="secondary" id="btnGoCaptureEmpty">Ersten Bon erfassen</button>
         </div>`;
       document.getElementById('btnGoCaptureEmpty').addEventListener('click', () => {
-        document.querySelector('[data-tab="tab-capture"]').click();
+        goTab('tab-capture');
       });
       return;
     }
@@ -1978,7 +2000,7 @@ async function loadRecentReceiptsAnalytics(range) {
     el.querySelectorAll('tr[data-id]').forEach((row) => {
       row.style.cursor = 'pointer';
       row.addEventListener('click', () => {
-        document.querySelector('[data-tab="tab-receipts"]').click();
+        goTab('tab-receipts');
         loadReceiptDetail(row.dataset.id);
       });
     });
@@ -2700,9 +2722,11 @@ document.getElementById('btnPriceCsv').addEventListener('click', async () => {
 // ---------- Planung: Umschalter und Marktlisten (V2 Lieferung 3) ----------
 function setPlanView(view) {
   document.querySelectorAll('#planSeg button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
-  ['select', 'markets'].forEach((v) => {
+  planViewCurrent = view;
+  ['next', 'select', 'markets'].forEach((v) => {
     document.getElementById('planView-' + v).style.display = v === view ? 'block' : 'none';
   });
+  if (view === 'next') loadNextShop();
   if (view === 'markets') loadMarketLists();
 }
 document.querySelectorAll('#planSeg button').forEach((b) => b.addEventListener('click', () => setPlanView(b.dataset.view)));
@@ -2875,16 +2899,17 @@ function renderMarketLists() {
 // ---------- Einkaufsplanung ----------
 const PLAN_KEY = 'bonreader.plan.v1';
 let planProducts = [];
-let planState = { ids: null, qty: {} }; // ids: null = noch nie gewählt → Fälliges vorauswählen
+let planState = { ids: null, qty: {}, done: [], extra: {} }; // ids: null = noch nie gewählt → Fälliges vorauswählen
 
 function loadPlanState() {
   try {
     const s = JSON.parse(localStorage.getItem(PLAN_KEY));
-    if (s && typeof s === 'object') planState = { ids: Array.isArray(s.ids) ? s.ids : null, qty: s.qty || {} };
+    if (s && typeof s === 'object') planState = { ids: Array.isArray(s.ids) ? s.ids : null, qty: s.qty || {}, done: Array.isArray(s.done) ? s.done : [], extra: s.extra || {} };
   } catch (e) { /* Storage nicht verfügbar – Auswahl gilt dann nur für diese Sitzung */ }
 }
 function savePlanState() {
   try { localStorage.setItem(PLAN_KEY, JSON.stringify(planState)); } catch (e) { /* ignorieren */ }
+  schedulePlanSync();
 }
 const escHtml = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const dueIds = () => planProducts.filter((p) => p.status === 'ueberfaellig' || p.status === 'bald').map((p) => p.product_id);
@@ -2921,9 +2946,24 @@ async function loadPlanning() {
   listEl.innerHTML = '<div class="status"><span class="spinner"></span>Lade Stammartikel …</div>';
   try {
     loadPlanState();
-    const { products } = await apiGet('/api/planning');
+    const [{ products }, server] = await Promise.all([apiGet('/api/planning'), apiGet('/api/plan').catch(() => null)]);
     planProducts = products;
-    if (planState.ids === null) { planState.ids = dueIds(); savePlanState(); }
+    const known = new Set(products.map((p) => p.product_id));
+    if (server && server.initialized) {
+      // Der Server ist maßgeblich (auch geräteübergreifend).
+      planState.ids = server.items.map((i) => i.product_id);
+      planState.qty = {};
+      server.items.forEach((i) => { if (i.qty != null) planState.qty[i.product_id] = i.qty; });
+      planState.done = server.items.filter((i) => i.checked).map((i) => i.product_id);
+      planState.extra = {};
+      server.items.filter((i) => !known.has(i.product_id)).forEach((i) => { planState.extra[i.product_id] = { name: i.name, brand: i.brand }; });
+      try { localStorage.setItem(PLAN_KEY, JSON.stringify(planState)); } catch (e) { /* ignorieren */ }
+    } else {
+      // Erstmalig: bisherige lokale Auswahl (oder Fälliges) zum Server übernehmen.
+      if (planState.ids === null) planState.ids = dueIds();
+      try { localStorage.setItem(PLAN_KEY, JSON.stringify(planState)); } catch (e) { /* ignorieren */ }
+      if (server) await schedulePlanSync(true);
+    }
     renderPlanList();
     renderPlanShopping();
   } catch (e) {
@@ -2960,7 +3000,7 @@ function renderPlanList() {
   el.querySelectorAll('input[type=checkbox]').forEach((cb) => cb.addEventListener('change', () => {
     const ids = planSelected();
     const id = Number(cb.dataset.id);
-    if (cb.checked) ids.add(id); else ids.delete(id);
+    if (cb.checked) ids.add(id); else { ids.delete(id); planState.done = (planState.done || []).filter((x) => x !== id); }
     planState.ids = [...ids];
     savePlanState();
     renderPlanShopping();
@@ -2969,7 +3009,15 @@ function renderPlanList() {
 
 function planItems() {
   const selected = planSelected();
-  return planProducts.filter((p) => selected.has(p.product_id));
+  const done = new Set(planState.done || []);
+  const list = planProducts.filter((p) => selected.has(p.product_id) && !done.has(p.product_id));
+  const known = new Set(planProducts.map((p) => p.product_id));
+  selected.forEach((id) => {
+    if (known.has(id) || done.has(id)) return;
+    const e = (planState.extra || {})[id] || {};
+    list.push({ product_id: id, name: e.name || 'Produkt ' + id, brand: e.brand || null, typical_price: null, typical_quantity: 1, price_variable: false, extra: true });
+  });
+  return list;
 }
 
 function renderPlanShopping() {
@@ -2982,7 +3030,7 @@ function renderPlanShopping() {
   el.innerHTML = items.map((p) => {
     const qty = planQty(p);
     const sub = [p.brand, p.typical_price != null ? `bisher ~${fmtMoney(p.typical_price)}${p.price_variable ? ' (Preis schwankt – Vergleich über €/kg)' : ''}` : null, p.usual_store ? `meist bei ${p.usual_store}` : null].filter(Boolean).join(' · ');
-    const links = `<div class="shop-links">${shopLinks(p).map(([label, href]) => `<a href="${href}" target="_blank" rel="noopener">${label}</a>`).join('')}</div>`;
+    const links = `<details style="margin-top:6px;"><summary style="cursor:pointer; font-size:13px; font-weight:600; color:var(--accent);">Online suchen</summary><div class="shop-links">${shopLinks(p).map(([label, href]) => `<a href="${href}" target="_blank" rel="noopener">${label}</a>`).join('')}</div></details>`;
     return `<div class="shop-item">
       <div class="shop-item-head">
         <div class="shop-item-name">${escHtml(p.name)}<div class="muted" style="font-size:13px; font-weight:400;">${escHtml(sub)}</div></div>
@@ -2991,8 +3039,16 @@ function renderPlanShopping() {
           : `<input class="shop-qty" type="number" min="1" step="1" inputmode="numeric" value="${qty}" data-id="${p.product_id}" aria-label="Menge ${escHtml(p.name)}">`}
       </div>
       ${links}
+      ${p.extra ? `<button type="button" class="text-btn pa-remove" data-id="${p.product_id}" style="padding-left:0;">Aus der Auswahl entfernen</button>` : ''}
     </div>`;
   }).join('');
+  el.querySelectorAll('.pa-remove').forEach((b) => b.addEventListener('click', () => {
+    const id = Number(b.dataset.id);
+    planState.ids = [...planSelected()].filter((x) => x !== id);
+    if (planState.extra) delete planState.extra[id];
+    savePlanState();
+    renderPlanShopping();
+  }));
   el.querySelectorAll('input.shop-qty').forEach((inp) => inp.addEventListener('change', () => {
     const v = Math.max(1, parseInt(inp.value, 10) || 1);
     inp.value = v;
@@ -3013,6 +3069,8 @@ function planAsText() {
 document.getElementById('planShowInactive').addEventListener('change', renderPlanList);
 document.getElementById('btnPlanReset').addEventListener('click', () => {
   planState.ids = dueIds();
+  planState.done = [];
+  planState.extra = {};
   savePlanState();
   renderPlanList();
   renderPlanShopping();
@@ -3044,6 +3102,254 @@ document.getElementById('btnPlanCsv').addEventListener('click', () => {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
+
+// ---------- Navigation (V2 Lieferung 4): Übersicht, Erfassen, Einkaufen, Produkte & Preise, Mehr ----------
+const MORE_TABS = ['tab-receipts', 'tab-markets', 'tab-analytics'];
+let planViewCurrent = 'next';
+
+function activateTab(id, parent, opts) {
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === (parent || id)));
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.id === id));
+  document.getElementById('moreBack').style.display = parent ? 'flex' : 'none';
+  window.scrollTo(0, 0);
+  if (opts && opts.noLoad) return;
+  if (id === 'tab-home') loadOverview();
+  if (id === 'tab-receipts') loadReceiptsList();
+  if (id === 'tab-analytics') loadAnalytics();
+  if (id === 'tab-markets') loadMarkets();
+  if (id === 'tab-products') loadProducts();
+  if (id === 'tab-planning') loadPlanning().then(() => setPlanView(planViewCurrent));
+}
+function goTab(id, opts) {
+  activateTab(id, MORE_TABS.includes(id) ? 'tab-more' : null, opts);
+}
+document.querySelectorAll('nav button').forEach((btn) => btn.addEventListener('click', () => activateTab(btn.dataset.tab)));
+document.getElementById('moreBack').addEventListener('click', () => activateTab('tab-more'));
+document.querySelectorAll('#tab-more .menu-row[data-go]').forEach((row) => row.addEventListener('click', () => goTab(row.dataset.go)));
+
+// ---------- Übersicht ----------
+async function loadOverview() {
+  const body = document.getElementById('homeBody');
+  body.innerHTML = SPINNER_HTML;
+  const ok = (p) => p.then((v) => v, () => null);
+  const [optPlan, optStamm, qty, groups, rec] = await Promise.all([
+    ok(apiGet('/api/optimize?scope=plan')),
+    ok(apiGet('/api/optimize?scope=stamm')),
+    ok(apiGet('/api/quantities/open?limit=1')),
+    ok(apiGet('/api/groups')),
+    ok(apiGet('/api/receipts?limit=3&sort=created_desc')),
+  ]);
+  const cards = [];
+
+  // Nächster Einkauf
+  if (optPlan && optPlan.plan_open > 0) {
+    const extra = optPlan.stores.filter((s) => !s.is_base);
+    const txt = extra.length
+      ? `Empfehlung: <strong>${escHtml(optPlan.base_store.name || 'Basismarkt')}</strong> und ${extra.map((s) => `<strong>${escHtml(s.name)}</strong>`).join(', ')} – geschätzte Ersparnis <strong>${fmtMoney(optPlan.totals.savings_per_cycle)}</strong> für diesen Einkauf.`
+      : `Empfehlung: alles im Basismarkt <strong>${escHtml(optPlan.base_store.name || '')}</strong> kaufen – ein zusätzlicher Markt lohnt sich aktuell nicht.`;
+    cards.push(`<div class="card"><h3>Nächster Einkauf</h3><p style="margin:8px 0 0;">${optPlan.plan_open} Artikel offen${optPlan.plan_done ? `, ${optPlan.plan_done} bereits gekauft` : ''}.</p><p class="card-hint" style="margin-top:6px;">${txt}</p><button type="button" class="primary" data-go="tab-planning" style="margin-top:12px;">Zum Einkauf</button></div>`);
+  } else {
+    cards.push(`<div class="card"><h3>Nächster Einkauf</h3><p class="card-hint" style="margin-top:6px;">Noch nichts geplant. Wähle unter „Einkaufen" die Artikel aus, die du brauchst – Fälliges ist vorausgewählt.</p><button type="button" class="primary" data-go="tab-planning" style="margin-top:12px;">Artikel auswählen</button></div>`);
+  }
+
+  // Sparpotenzial
+  if (optStamm) {
+    const extra = optStamm.stores.filter((s) => !s.is_base);
+    const u = optStamm.uncertain || {};
+    const gaps = [u.no_quantity ? `${u.no_quantity} Produkte ohne bestätigte Menge` : null, u.no_base_price ? `${u.no_base_price} ohne aktuellen Preis im Basismarkt` : null].filter(Boolean).join(', ');
+    cards.push(`<div class="card"><h3>Sparpotenzial</h3><p style="margin:8px 0 0;">${extra.length
+      ? `Rund <strong>${fmtMoney(optStamm.totals.savings_per_year)}</strong> im Jahr mit ${extra.length} zusätzlichem ${extra.length === 1 ? 'Markt' : 'Märkten'} (${extra.map((s) => escHtml(s.name)).join(', ')}).`
+      : 'Aktuell lohnt sich <strong>kein zusätzlicher Markt</strong>.'}</p>${gaps ? `<p class="card-hint" style="margin-top:6px;">Datenlage: ${gaps}. Es werden keine Preise geschätzt.</p>` : ''}<button type="button" class="secondary" data-go="tab-planning" data-view="markets" style="margin-top:12px;">Marktlisten ansehen</button></div>`);
+  }
+
+  // Offene Aufgaben
+  const testsOpen = groups ? groups.groups.reduce((n, g) => n + (g.tests_open || 0), 0) : 0;
+  const rows = [];
+  if (qty) rows.push(`<p style="margin:8px 0 0;"><strong>${qty.progress.resolved} von ${qty.progress.total}</strong> aktiven Stammprodukten haben eine bestätigte Menge.</p><div class="progress-bar"><div style="width:${qty.progress.total ? Math.round((qty.progress.resolved / qty.progress.total) * 100) : 0}%"></div></div><button type="button" class="secondary" data-go="tab-products" data-view="qty" style="margin-top:8px;">Mengen ergänzen</button>`);
+  if (groups) rows.push(`<p style="margin:14px 0 0;">${testsOpen ? `<strong>${testsOpen}</strong> Geschmackstest${testsOpen === 1 ? '' : 's'} offen.` : 'Keine Geschmackstests offen.'}</p><button type="button" class="secondary" data-go="tab-products" data-view="compare" style="margin-top:8px;">Vergleichsgruppen öffnen</button>`);
+  if (rows.length) cards.push(`<div class="card"><h3>Offen</h3>${rows.join('')}</div>`);
+
+  // Zuletzt erfasste Bons
+  if (rec && rec.receipts.length) {
+    cards.push(`<div class="card"><h3>Zuletzt erfasst</h3>${rec.receipts.map((r) => `<div class="v2-row" data-rid="${r.id}" style="cursor:pointer;"><div class="v2-row-title">${escHtml(r.store_name)} <span class="muted" style="font-weight:400;">· ${isoToDe(r.purchase_date) || 'ohne Datum'}</span></div><div class="v2-row-meta">${fmtMoney(r.total_amount)} · ${r.item_count} ${r.item_count === 1 ? 'Position' : 'Positionen'}${r.amount_mismatch ? ' · Abweichung prüfen' : ''}</div></div>`).join('')}<button type="button" class="text-btn" data-go="tab-receipts" style="padding-left:0;">Alle Bons ansehen</button></div>`);
+  }
+  body.innerHTML = cards.join('');
+  body.querySelectorAll('[data-go]').forEach((b) =>
+    b.addEventListener('click', () => {
+      goTab(b.dataset.go);
+      if (b.dataset.view && b.dataset.go === 'tab-products') setProdView(b.dataset.view);
+      if (b.dataset.view && b.dataset.go === 'tab-planning') setPlanView(b.dataset.view);
+    })
+  );
+  body.querySelectorAll('.v2-row[data-rid]').forEach((row) =>
+    row.addEventListener('click', () => {
+      goTab('tab-receipts', { noLoad: true });
+      loadReceiptDetail(row.dataset.rid);
+    })
+  );
+}
+
+// ---------- Planung: serverseitige Auswahl (V2 Lieferung 4) ----------
+let planSyncTimer = null;
+function planPayload() {
+  const done = new Set(planState.done || []);
+  return {
+    items: [...planSelected()].map((id) => {
+      const p = planProducts.find((x) => x.product_id === id);
+      const q = p ? planQty(p) : (planState.qty[id] ?? 1);
+      return { product_id: id, qty: q, checked: done.has(id) };
+    }),
+  };
+}
+function schedulePlanSync(immediate) {
+  clearTimeout(planSyncTimer);
+  const run = async () => { try { await apiSend('PUT', '/api/plan', planPayload()); } catch (e) { /* offline: lokaler Stand bleibt */ } };
+  if (immediate) return run();
+  planSyncTimer = setTimeout(run, 700);
+  return null;
+}
+
+// ---------- Nächster Einkauf (dynamische Empfehlung) ----------
+async function loadNextShop() {
+  const body = document.getElementById('nextBody');
+  body.innerHTML = SPINNER_HTML;
+  try {
+    const opt = await apiGet('/api/optimize?scope=plan&mode=' + marketMode);
+    renderNextShop(opt);
+  } catch (e) {
+    body.innerHTML = notice('warning', friendlyError('load', e));
+  }
+}
+
+function renderNextShop(opt) {
+  const body = document.getElementById('nextBody');
+  const done = new Set(planState.done || []);
+  if (!opt.plan_open) {
+    body.innerHTML = `<div class="card"><h3>Nächster Einkauf</h3><p class="card-hint" style="margin-top:6px;">${opt.plan_done ? 'Alles Geplante ist bereits gekauft.' : 'Noch nichts geplant.'} Wähle unter „Auswahl" die Artikel aus, die du brauchst.</p><button type="button" class="primary" id="btnNextSelect" style="margin-top:12px;">Artikel auswählen</button></div>`;
+    document.getElementById('btnNextSelect').addEventListener('click', () => setPlanView('select'));
+    return;
+  }
+  const t = opt.totals;
+  const extra = opt.stores.filter((s) => !s.is_base);
+  const u = opt.uncertain || {};
+  const unsure = [u.no_quantity ? `${u.no_quantity} Artikel ohne bestätigte Menge` : null, u.no_base_price ? `${u.no_base_price} ohne aktuellen Preis im Basismarkt` : null].filter(Boolean).join(', ');
+  const rec = extra.length
+    ? `<strong>${escHtml(opt.base_store.name || 'Basismarkt')}</strong> + ${extra.map((s) => `<strong>${escHtml(s.name)}</strong>`).join(', ')}: geschätzte Ersparnis <strong>${fmtMoney(t.savings_per_cycle)}</strong> für diesen Einkauf (Basismarkt allein ca. ${fmtMoney(t.all_in_base)}, mit Empfehlung ca. ${fmtMoney(t.recommended)} – nur Artikel mit bekanntem Preis).`
+    : `Alles im Basismarkt <strong>${escHtml(opt.base_store.name || '')}</strong>: ein zusätzlicher Markt lohnt sich für diesen Einkauf nicht.`;
+  const others = opt.others.length ? `<ul style="margin:8px 0 0; padding-left:18px; font-size:13px; color:var(--text-secondary);">${opt.others.map((o) => `<li>${escHtml(o.name || 'Markt')}: ${fmtMoney(o.saving_per_cycle)} Ersparnis${o.worth ? '' : ` – unter der Schwelle von ${fmtMoney(opt.settings.min_saving_per_visit)}`}</li>`).join('')}</ul>` : '';
+  body.innerHTML = `
+    <div class="card">
+      <h3>Nächster Einkauf</h3>
+      <p style="margin:8px 0 0;">${opt.plan_open} Artikel offen${opt.plan_done ? `, ${opt.plan_done} bereits gekauft` : ''}.</p>
+      <p style="margin:8px 0 0;">${rec}</p>${others}
+      ${t.open_tests ? `<p class="card-hint" style="margin-top:8px;">${t.open_tests} Artikel haben eine günstigere Alternative im Geschmackstest – sie ist <strong>nicht</strong> eingerechnet.</p>` : ''}
+      ${unsure ? `<p class="card-hint" style="margin-top:8px;">Unsicher: ${unsure}. Es werden keine Preise geschätzt.</p>` : ''}
+      <div class="seg" id="nextModeSeg" style="margin-top:12px;">
+        <button type="button" data-mode="few_visits" class="${marketMode === 'few_visits' ? 'active' : ''}">Wenige Marktbesuche</button>
+        <button type="button" data-mode="max_saving" class="${marketMode === 'max_saving' ? 'active' : ''}">Maximale Ersparnis</button>
+      </div>
+      <button type="button" class="secondary" id="btnNextRefresh">Neu berechnen</button>
+    </div>
+    ${opt.stores.map((s) => {
+      let cat = null;
+      const rows = s.items.map((it) => {
+        const c = it.category || 'Ohne Kategorie';
+        const head = c !== cat ? `<div class="v2-cat">${escHtml(c)}</div>` : '';
+        cat = c;
+        const l = marketItemLine(it);
+        const isDone = done.has(it.product_id);
+        const test = it.test_hint ? `<br><span style="color:var(--accent);">Test offen: ${escHtml(it.test_hint.variant_name || '')} (${escHtml(it.test_hint.store_name || '')}, ${fmtMoney(it.test_hint.base_price)}/${it.test_hint.base_unit})</span>` : '';
+        return `${head}<label class="plan-row" style="padding:10px 0;${isDone ? 'opacity:.55;' : ''}">
+          <input type="checkbox" data-pid="${it.product_id}" ${isDone ? 'checked' : ''}>
+          <div class="plan-row-main">
+            <div class="plan-row-title" style="${isDone ? 'text-decoration:line-through;' : ''}">${escHtml(it.name)}${l.qty ? ` <span class="badge badge-muted">${escHtml(l.qty)}</span>` : ''}${it.saving_per_cycle > 0 ? ` <span class="badge badge-ok">spart ${fmtMoney(it.saving_per_cycle)}</span>` : ''}</div>
+            <div class="plan-row-meta">${escHtml(l.price)}${it.variant_name && it.variant_name !== it.name ? `<br>${escHtml(it.variant_name)}` : ''}${test}${it.notes.length ? `<br><span style="color:var(--warning);">${escHtml(it.notes.join(' · '))}</span>` : ''}</div>
+          </div>
+        </label>`;
+      }).join('');
+      const oldest = s.price_oldest ? ` · Preisstand ab ${isoToDe(s.price_oldest)}` : '';
+      return `<div class="card" data-store="${s.store_id}">
+        <h3>${escHtml(s.name || 'Markt')} ${s.is_base ? '<span class="badge badge-accent">Basismarkt</span>' : ''}</h3>
+        <p class="card-hint">${s.items.length} Artikel · Summe ca. ${fmtMoney(s.sum_known)}${s.unknown_count ? ` (+ ${s.unknown_count} ohne Preis)` : ''}${s.is_base ? '' : ` · spart ${fmtMoney(s.savings_per_cycle)} gegenüber dem Basismarkt`}${oldest}</p>
+        ${rows}
+        <div class="flex" style="margin-top:12px;">
+          <button type="button" class="secondary nx-copy">Liste kopieren</button>
+          <button type="button" class="secondary nx-csv">Als CSV laden</button>
+        </div>
+      </div>`;
+    }).join('')}`;
+  document.getElementById('btnNextRefresh').addEventListener('click', loadNextShop);
+  document.getElementById('nextModeSeg').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { marketMode = b.dataset.mode; loadNextShop(); }));
+  body.querySelectorAll('input[data-pid]').forEach((cb) =>
+    cb.addEventListener('change', () => {
+      const id = Number(cb.dataset.pid);
+      const set = new Set(planState.done || []);
+      if (cb.checked) set.add(id); else set.delete(id);
+      planState.done = [...set];
+      savePlanState();
+      const row = cb.closest('.plan-row');
+      row.style.opacity = cb.checked ? '.55' : '1';
+      row.querySelector('.plan-row-title').style.textDecoration = cb.checked ? 'line-through' : 'none';
+    })
+  );
+  body.querySelectorAll('.card[data-store]').forEach((card) => {
+    const s = opt.stores.find((x) => String(x.store_id) === card.dataset.store);
+    card.querySelector('.nx-copy').addEventListener('click', async () => {
+      const open = { ...s, items: s.items.filter((it) => !(planState.done || []).includes(it.product_id)) };
+      try { await navigator.clipboard.writeText(marketListText(open)); showToast('Liste kopiert.', 'success'); }
+      catch (_) { showToast('Kopieren nicht möglich.', 'danger'); }
+    });
+    card.querySelector('.nx-csv').addEventListener('click', () => {
+      const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const rows = [['Kategorie', 'Produkt', 'Menge', 'Preis (EUR)', 'Summe ca. (EUR)', 'Packung', 'Grundpreis (EUR)', 'Grundpreis je', 'Hinweis']];
+      s.items.forEach((it) => {
+        const l = marketItemLine(it);
+        rows.push([it.category, it.variant_name || it.name, l.qty, it.price != null ? String(it.price).replace('.', ',') : '', it.expected_price != null ? String(it.expected_price).replace('.', ',') : '', fmtPackTxt(it.pack_qty, it.pack_unit), it.base_price != null ? String(it.base_price).replace('.', ',') : '', it.base_unit, it.notes.join(' · ')]);
+      });
+      const csv = '﻿' + rows.map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n';
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      a.download = 'naechster_einkauf_' + (s.name || 'markt').replace(/[^a-z0-9]+/gi, '_').toLowerCase() + '.csv';
+      document.body.appendChild(a); a.click(); a.remove();
+    });
+  });
+}
+
+// ---------- Weitere Produkte zur Auswahl hinzufügen ----------
+let planAddTimer = null;
+document.getElementById('planAddSearch').addEventListener('input', (ev) => {
+  clearTimeout(planAddTimer);
+  const q = ev.target.value.trim();
+  const out = document.getElementById('planAddResult');
+  if (q.length < 2) { out.innerHTML = ''; return; }
+  planAddTimer = setTimeout(async () => {
+    try {
+      const { products } = await apiGet('/api/products?limit=12&search=' + encodeURIComponent(q));
+      out.innerHTML = products.map((p) => `<div class="v2-row" data-pid="${p.id}" data-name="${escHtml(p.canonical_name)}" data-brand="${escHtml(p.brand || '')}"><div class="v2-row-title">${escHtml(p.canonical_name)} ${p.brand ? `<span class="badge badge-muted">${escHtml(p.brand)}</span>` : ''}</div><div class="v2-row-meta">${p.purchase_count}× gekauft</div><button type="button" class="text-btn pa-add" style="padding-left:0;">Zur Auswahl hinzufügen</button></div>`).join('') || '<p class="muted">Nichts gefunden.</p>';
+      out.querySelectorAll('.pa-add').forEach((b) => b.addEventListener('click', () => {
+        const row = b.closest('.v2-row');
+        const id = Number(row.dataset.pid);
+        const ids = planSelected();
+        ids.add(id);
+        planState.ids = [...ids];
+        planState.extra = planState.extra || {};
+        planState.extra[id] = { name: row.dataset.name, brand: row.dataset.brand || null };
+        planState.done = (planState.done || []).filter((x) => x !== id);
+        savePlanState();
+        renderPlanShopping();
+        showToast('Zur Auswahl hinzugefügt.', 'success');
+      }));
+    } catch (e) { out.innerHTML = notice('warning', friendlyError('load', e)); }
+  }, 350);
+});
+
+document.getElementById('btnMoreCsv').addEventListener('click', () => document.getElementById('btnPriceCsv').click());
+document.getElementById('btnMoreSettings').addEventListener('click', () => {
+  goTab('tab-planning');
+  setPlanView('markets');
+  setTimeout(() => { const d = document.querySelector('#marketBody details'); if (d) d.open = true; }, 1800);
+});
+activateTab('tab-home');
 
 // ---------- PWA service worker (app-shell caching) ----------
 if ('serviceWorker' in navigator) {

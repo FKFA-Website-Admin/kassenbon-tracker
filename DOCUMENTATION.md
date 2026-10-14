@@ -52,6 +52,28 @@ einmal zu schließen (aus der App-Übersicht wegwischen) und neu zu öffnen.
 Bons lassen sich dann nicht erfassen (das Auslesen braucht eine Verbindung), bereits
 gespeicherte Daten bleiben aber einsehbar, sobald du wieder online bist.
 
+## Navigation im Überblick
+
+Unten stehen fünf Bereiche:
+
+| Bereich | Wofür |
+|---|---|
+| **Übersicht** | Startseite: nächster Einkauf mit Empfehlung, Sparpotenzial, offene Mengen und Geschmackstests, zuletzt erfasste Bons |
+| **Erfassen** | Bon fotografieren, prüfen, speichern |
+| **Einkaufen** | Nächster Einkauf (Empfehlung für das, was du gerade brauchst), Auswahl, feste Marktlisten |
+| **Produkte** | Produktliste, Mengen vervollständigen, Marktpreise erfassen, Vergleichsgruppen |
+| **Mehr** | Bons & Historie, Auswertungen, Märkte verwalten, Export (Marktpreise als CSV), Einstellungen der Einkaufsoptimierung |
+
+Die Auswertungen wurden dabei nicht entfernt, sondern liegen unter **Mehr → Auswertungen**.
+Unterseiten von „Mehr" haben oben einen Zurück-Link („‹ Mehr").
+
+### Übersicht
+
+Die Startseite zeigt vier Karten: **Nächster Einkauf** (Anzahl offener Artikel und die
+Empfehlung, ob sich ein zusätzlicher Markt lohnt), **Sparpotenzial** (Ersparnis der festen
+Marktlisten, mit Hinweis auf Datenlücken), **Offen** (Fortschritt der Mengen, offene
+Geschmackstests) und **Zuletzt erfasst** (die drei neuesten Bons, antippbar).
+
 ## Bon erfassen
 
 ![Ablauf: Foto bis Speichern](docs/diagrams/scan-flow.svg)
@@ -99,7 +121,7 @@ sie verschwindet auch, sobald du das nächste Foto aufnimmst.
 
 ## Bons ansehen, bearbeiten, löschen
 
-Im Tab „Bons" siehst du alle erfassten Kassenbons. Über „Sortieren nach" legst du die
+Unter **Mehr → Bons & Historie** siehst du alle erfassten Kassenbons. Über „Sortieren nach" legst du die
 Reihenfolge fest:
 
 - **Neueste zuerst (Erfassung)** — Standard: der zuletzt eingescannte Bon steht oben,
@@ -115,8 +137,8 @@ bearbeiten oder löschen.
 
 ## Die Auswertungen im Detail
 
-Vier Tabs liefern Auswertungen und Planungshilfen: **Auswertung**, **Märkte**,
-**Produkte** und **Planung**. Für jeden Baustein: wofür er da ist, wie er aufgebaut
+Auswertungen und Planungshilfen verteilen sich auf **Mehr → Auswertungen**, **Mehr → Märkte
+verwalten**, **Produkte** und **Einkaufen**. Für jeden Baustein: wofür er da ist, wie er aufgebaut
 ist, welche Informationen er zeigt — und welche Aussage du daraus ziehen kannst.
 
 ![Übersicht Tab Auswertung](docs/diagrams/mockup-auswertung.svg)
@@ -269,7 +291,7 @@ bewusst am Ende der Seite: Es ist Pflege, kein tägliches Werkzeug.
 
 ![Märkte-Tab](docs/diagrams/mockup-maerkte.svg)
 
-### Märkte-Tab: Ketten im Vergleich / Märkte im Detail
+### Märkte (Mehr → Märkte verwalten): Ketten im Vergleich / Märkte im Detail
 
 **Ziel**: Vergleichen, wie viel du bei welcher Handelskette (EDEKA, REWE, ALDI, …)
 bzw. welcher einzelnen Filiale ausgibst.
@@ -376,7 +398,7 @@ bestätigter Menge (Grundpreis), derselben Variante oder freigegebenen Gruppenmi
 Bio-Pflicht nur mit Bio und nur mit frischen Preisen. Bei unbekannter Menge, Bio-Abweichung
 oder ungetesteten Alternativen erscheint kein Hinweis.
 
-### Planung-Tab: Marktlisten (optimiert)
+### Einkaufen: Marktlisten (fest, optimiert)
 
 **Ziel**: Mit möglichst wenigen Marktbesuchen möglichst viel sparen — nicht einzelnen
 Schnäppchen hinterherfahren. Die App prüft, ob sich ein zusätzlicher Markt für den **ganzen
@@ -408,10 +430,37 @@ bestätigte Menge haben und Vergleichsmärkte (z. B. ALDI Ahrensburg) keine aktu
 lautet das ehrliche Ergebnis „Basismarkt reicht". Mengen (Tab Produkte → Mengen) und
 Marktpreise (Tab Produkte → Preise) verbessern das.
 
-### Planung-Tab: Einkaufsplanung
+### Einkaufen: Nächster Einkauf (dynamische Empfehlung)
 
-Im Tab „Planung" wechselst du oben zwischen **Meine Auswahl** (Einkaufsliste und Stammartikel,
-siehe unten) und **Marktlisten** (siehe nächster Abschnitt).
+**Ziel**: Für das, was du **jetzt** brauchst, die beste Aufteilung auf Märkte finden — und nur
+dann einen zusätzlichen Markt empfehlen, wenn sich der Besuch für genau diesen Einkauf lohnt.
+
+**So funktioniert es**: Grundlage ist deine **Auswahl** (siehe nächster Abschnitt) mit den
+gewählten Mengen; bereits gekaufte (abgehakte) Artikel zählen nicht mehr. Die Rechenregeln
+sind dieselben wie bei den festen Marktlisten (frische Preise, bestätigte Mengen, Bio-Pflicht,
+nur freigegebene Alternativen, Mindestersparnis je Zusatzmarkt). Pro Markt siehst du die
+Einkaufsliste mit Menge, Preis und Grundpreis, die **Summe** der bekannten Preise (plus Anzahl
+der Artikel ohne Preis), die **Ersparnis gegenüber dem Basismarkt**, den **Preisstand** (ältester
+verwendeter Preis) und Hinweise wie „Menge fehlt", „Preis nicht mehr aktuell" oder „Test offen"
+(eine günstigere Alternative, die du noch nicht freigegeben hast — sie ist **nicht** eingerechnet).
+
+**Abhaken**: Mit dem Haken im Markt markierst du einen Artikel als gekauft. Das wird
+gespeichert; beim Neuberechnen wird er nicht mehr geplant. Speicherst du einen Bon, auf dem ein
+geplanter Artikel steht, gilt er automatisch als gekauft (keine doppelte Planung).
+
+**Ansichten**: wie bei den Marktlisten „Wenige Marktbesuche" (Standard) und „Maximale
+Ersparnis"; „Neu berechnen" aktualisiert die Empfehlung. Es gibt keine automatische Bestellung
+und keine Aussage über Live-Verfügbarkeit.
+
+### Einkaufen: Auswahl und Einkaufsliste
+
+Im Tab „Einkaufen" wechselst du oben zwischen **Nächster Einkauf**, **Auswahl** (Einkaufsliste
+und Stammartikel, siehe unten) und **Marktlisten** (feste Listen, siehe oben).
+
+**Auswahl auf dem Server**: Deine Auswahl und die Mengen werden im Konto gespeichert und gelten
+auf allen Geräten. Beim ersten Öffnen nach dem Update wird die bisherige lokale Auswahl des
+Geräts übernommen. Über „Weiteres Produkt hinzufügen" kannst du auch Artikel aufnehmen, die
+keine Stammartikel sind; sie lassen sich mit „Aus der Auswahl entfernen" wieder abwählen.
 
 **Ziel**: Aus deinen bisherigen Bons eine Einkaufsliste ableiten — mit den Artikeln,
 die du regelmäßig kaufst und die jetzt wahrscheinlich wieder fällig sind — und
@@ -421,7 +470,7 @@ anschließend prüfen können, wo sie am günstigsten zu bekommen sind (auch onl
 
 - **Einkaufsliste** (oben): Deine aktuelle Auswahl. Pro Artikel steht die Menge (zum
   Ändern antippen), der bisherige Preis und der Markt, bei dem du ihn meist kaufst,
-  sowie vier **Suchlinks** — Idealo, Google Shopping, REWE Online und Amazon. Ein
+  sowie vier **Suchlinks** (aufklappbar unter „Online suchen") — Idealo, Google Shopping, REWE Online und Amazon. Ein
   Tipp öffnet dort die Suche nach genau diesem Artikel (Marke und Packungsgröße
   sind im Suchbegriff enthalten). Darunter „Liste kopieren" (als Text, z. B. für eine
   Nachricht) und „Als CSV laden" (für Excel; mit Artikel, Marke, Menge, Packung,
@@ -442,7 +491,7 @@ ca. 1× pro Monat (letzte 12 Monate)") und ein Status:
 
 Der Kaufabstand ist der **Median** der Abstände zwischen den Kauftagen — ein einzelner
 langer Urlaub verzerrt ihn dadurch nicht. Fälliges ist beim ersten Öffnen
-vorausgewählt; deine Änderungen merkt sich das Gerät. „Auswahl auf Fälliges
+vorausgewählt; deine Änderungen werden im Konto gespeichert. „Auswahl auf Fälliges
 zurücksetzen" stellt den Ausgangszustand wieder her.
 
 **Obst und Gemüse nach Gewicht**: Artikel, deren Preis stark schwankt (typisch für
@@ -473,7 +522,7 @@ perfekt, besonders bei stark abgekürzten Kassenbon-Texten. Korrigierbar im
 Produkte-Tab.
 
 **Ich sehe zwei Einträge für denselben Markt — was tun?**
-Im Auswertung-Tab gibt es ganz unten das Werkzeug „Märkte zusammenführen": den doppelt
+Unter **Mehr → Auswertungen** gibt es ganz unten das Werkzeug „Märkte zusammenführen": den doppelt
 erfassten Markt auswählen und mit dem richtigen zusammenführen. Zukünftige Bons mit
 derselben (falschen) Schreibweise werden danach automatisch dem richtigen Markt
 zugeordnet.
@@ -483,7 +532,7 @@ Diese Tabelle zeigt bewusst nur Supermärkte. Alle Geschäftsarten im Vergleich 
 du direkt darunter bei „Ausgaben nach Marktkategorie".
 
 **Wie nehme ich die Einkaufsliste mit?**
-Im Tab „Planung" bei der Einkaufsliste „Liste kopieren" (Text) oder „Als CSV laden"
+Unter „Einkaufen → Auswahl" bei der Einkaufsliste „Liste kopieren" (Text) oder „Als CSV laden"
 (Excel) wählen. Die Auswahl selbst bleibt auf dem Gerät gespeichert.
 
 **Warum steht ein Artikel nicht in der Einkaufsplanung?**
@@ -496,7 +545,7 @@ App komplett schließen (aus der App-Übersicht wegwischen, nicht nur den Tab
 wechseln) und neu öffnen.
 
 **Was mache ich, wenn ein Bonbetrag nicht stimmt?**
-Im Tab „Bons" den Bon öffnen und „Bearbeiten" wählen — alle Felder und Positionen
+Unter **Mehr → Bons & Historie** den Bon öffnen und „Bearbeiten" wählen — alle Felder und Positionen
 lassen sich anpassen.
 
 ## Was tun, wenn etwas nicht funktioniert
@@ -559,6 +608,8 @@ der sich gezielt nach günstigeren Bezugsquellen suchen lässt.
   vervollständigen", Bio-Status je Produktvariante (mit Namensvorschlag)
 - Vergleichsgruppen mit Freigabe je Variante, Bio-Pflicht und Grundpreisvergleich (€/kg, €/l,
   €/Stück); Preis-Hinweis nutzt dieselbe Logik
+- Dynamische Einkaufsempfehlung für die aktuelle Auswahl (serverseitig gespeichert, geräteübergreifend,
+  mit Abhaken und automatischem „gekauft" beim Bon-Speichern) und neue Navigation mit Übersicht
 - Optimierte Marktlisten: Warenkorbvergleich über mehrere Märkte mit Mindestersparnis je
   Zusatzbesuch, Ansichten „Wenige Marktbesuche" / „Maximale Ersparnis", Listen zum Abhaken
 - Manuell erfasste Marktpreise ohne Bon (mit Verlauf, Angebot, Eigenmarken-Alternativen)
@@ -571,8 +622,8 @@ der sich gezielt nach günstigeren Bezugsquellen suchen lässt.
 Datenkategorisierung, das Auswertungs-Dashboard, Markt- und Produktverwaltung, der
 Preis-Hinweis beim Speichern, die Einkaufsplanung sowie (V2, Lieferung 1) Packungsmengen,
 Mengen-Nachpflege und manuelle Marktpreise, (Lieferung 2) Vergleichsgruppen mit Bio- und
-Freigaberegeln, (Lieferung 3) optimierte Marktlisten. Die weiteren V2-Schritte (dynamische
-Einkaufsplanung, neue Navigation) sind in `docs/V2-Umsetzungskonzept.md` geplant.
+Freigaberegeln, (Lieferung 3) optimierte Marktlisten, (Lieferung 4) dynamische Einkaufsempfehlung
+und neue Navigation. Der Plan steht in `docs/V2-Umsetzungskonzept.md`.
 
 **Bewusst zurückgestellt** (Datenbasis noch zu gering oder geringere Priorität):
 
@@ -705,6 +756,14 @@ greedy nach dem größten Zusatznutzen für den gesamten Warenkorb, ergänzt nur
 Mindestersparnis und räumt Märkte wieder ab, deren Artikel ein anderer günstiger abdeckt.
 Preise werden nie ergänzt oder geschätzt.
 
+**Planungsauswahl (Migration 0008):** `plan_items` (`product_id`, `qty`, `checked`, `updated_at`);
+der Schalter „Auswahl bereits vom Server übernommen" liegt in `settings` (`plan_initialized`).
+`PUT /api/plan` ersetzt die Auswahl komplett. Beim Speichern eines Bons (`POST /api/receipts`)
+werden geplante Artikel, die auf dem Bon stehen, automatisch auf `checked = 1` gesetzt.
+`GET /api/optimize?scope=plan` rechnet nur die noch nicht gekauften Artikel der Auswahl, mit
+Faktor = gewählte Menge ÷ typische Einkaufsmenge, und weist Summe, Preisstand und offene
+Geschmackstests je Markt aus; `scope=stamm` (Standard) liefert die festen Marktlisten.
+
 **Marktkategorien** (`stores.category`, im Code `STORE_CATEGORIES`): Supermarkt,
 Bäckerei, Restaurant, Café, Baumarkt, Drogerie, Tankstelle, Sonstiges. Die Liste
 steht dreifach im Code (Worker-Konstante, Formular-Auswahlen und Filterliste im
@@ -780,8 +839,9 @@ nach `product_id`. Je Produkt:
   `last_purchase` für Häufigkeitsauswertungen
 
 Sortierung: erst nach Status, innerhalb des Status nach Kaufhäufigkeit. Die
-Auswahl und die Mengen der Einkaufsliste liegen **nur im `localStorage` des Geräts**
-(Schlüssel `bonreader.plan.v1`), nicht in der Datenbank.
+Auswahl und die Mengen der Einkaufsliste liegen seit V2 in der Tabelle `plan_items`
+(`product_id`, `qty`, `checked`); `localStorage` (`bonreader.plan.v1`) dient nur noch als
+Offline-Zwischenspeicher und zur einmaligen Übernahme der bisherigen Auswahl.
 
 ### Foto-Lebenszyklus
 
@@ -830,7 +890,8 @@ guten Namen nicht auf „esn designer bar" zurückstufen.
 | POST | `/api/quantities/backfill` | Einmalige Nachrüstung der Altdaten (`dry_run` = Standard) |
 | GET | `/api/prices/market-list?store_id=` | Erfassungsliste eines Marktes mit letztem Preis (Bon oder manuell) |
 | POST | `/api/prices` | Marktpreis erfassen (hängt an, überschreibt nie) |
-| GET | `/api/optimize?mode=few_visits\|max_saving` | Optimierte Marktlisten mit Ersparnis, Begründung und Unsicherheiten |
+| GET | `/api/optimize?mode=few_visits\|max_saving&scope=stamm\|plan` | Optimierte Marktlisten (fest oder für die aktuelle Auswahl) mit Ersparnis, Begründung und Unsicherheiten |
+| GET / PUT | `/api/plan` | Planungsauswahl lesen / komplett ersetzen (Menge, gekauft) |
 | GET / PUT | `/api/settings` | Einstellungen der Optimierung (Basismarkt, Mindestersparnis, Märkte, Rhythmus, Preisalter) |
 | GET / POST | `/api/groups` | Vergleichsgruppen auflisten (mit bestem gültigem Grundpreis) / anlegen |
 | PUT | `/api/groups/:id` | Gruppe ändern (Name, Einheit, Bio-Pflicht, ausblenden) |
@@ -840,9 +901,10 @@ guten Namen nicht auf „esn designer bar" zurückstufen.
 
 ## Frontend-Architektur
 
-Eine einzelne HTML-Datei (`frontend/index.html`), sechs Tabs (Erfassen, Bons, Märkte,
-Produkte, Planung, Auswertung; je ein `<section class="tab">`), Umschaltung per
-JavaScript-Klasse, kein Client-seitiges Routing —
+Eine einzelne HTML-Datei (`frontend/index.html`), fünf Bereiche in der unteren
+Leiste (Übersicht, Erfassen, Einkaufen, Produkte, Mehr) und drei Unterseiten von „Mehr" (Bons, Märkte,
+Auswertung; je ein `<section class="tab">`), Umschaltung per JavaScript (`activateTab()`), kein
+Client-seitiges Routing —
 alles in einer Datei, ohne Framework und ohne Build-Step (siehe „PWA-Architektur"
 unten für die Begründung).
 
@@ -915,7 +977,7 @@ Home-Indikator moderner iPhones verschwinden.
 **Warum kein Framework/Build-Step**: Eine einzelne HTML-Datei ohne React, Vue oder
 Bundler hält die App wartbar, ohne Tooling-Overhead — kein `npm install` vor jeder
 Änderung, kein Build-Schritt vor jedem Deploy, kein Versionskonflikt bei
-Abhängigkeiten. Bei diesem Umfang (sechs Tabs, kein komplexes
+Abhängigkeiten. Bei diesem Umfang (acht Seiten, kein komplexes
 Cross-Komponenten-State) überwiegt der Einfachheitsgewinn den Verzicht auf
 Komponenten-Wiederverwendung, den ein Framework böte.
 
@@ -966,7 +1028,8 @@ Kassenbon-Tracker/
 │   ├── 0004_product_chain_extensions.sql
 │   ├── 0005_quantities_prices.sql
 │   ├── 0006_product_groups.sql
-│   └── 0007_settings.sql
+│   ├── 0007_settings.sql
+│   └── 0008_plan_items.sql
 ├── worker/src/index.js     Die gesamte API (Routing + Logik)
 ├── frontend/
 │   ├── index.html           Die gesamte App-Oberfläche

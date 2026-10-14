@@ -172,5 +172,11 @@ wird als reine Funktionen gebaut, die sich ohne Datenbank testen lassen.
   „Maximale Ersparnis", Marktlisten je Markt (Planung → Marktlisten). Erste Ergebnisse zeigen
   bewusst „Basismarkt reicht", weil erst 3 von 60 aktiven Stammprodukten eine bestätigte Menge
   haben und für ALDI/famila noch keine Marktpreise vorliegen.
-- **Offen:** Lieferung 4 (dynamische Planung nach Fälligkeit, serverseitige Planungsauswahl,
-  neue Navigation).
+- **Lieferung 4: umgesetzt** (14.10.2026): Migration 0008 (`plan_items`), serverseitige Planungsauswahl
+  mit Übernahme der lokalen Auswahl, dynamische Empfehlung (`/api/optimize?scope=plan`) mit Summe je
+  Markt, Ersparnis gegenüber dem Basismarkt, Preisstand und offenen Geschmackstests, Abhaken und
+  automatisches „gekauft" beim Bon-Speichern, manuelles Hinzufügen/Abwählen, neue Navigation
+  (Übersicht, Erfassen, Einkaufen, Produkte, Mehr) mit den Auswertungen unter „Mehr". Die vier
+  Suchlinks pro Artikel stehen weiterhin in der Einkaufsliste der Auswahl (Zurückstellen unter
+  „Online suchen" bleibt eine mögliche Feinjustierung).
+- **Offen:** Zusammenführen doppelter Produktvarianten per Weiterleitung (siehe Lieferung 2).
