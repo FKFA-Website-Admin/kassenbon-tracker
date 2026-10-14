@@ -2159,11 +2159,13 @@ function renderPlanList() {
     const parts = [`alle ~${p.interval_days} ${p.interval_days === 1 ? 'Tag' : 'Tage'}`, `zuletzt ${agoText(p.days_since_last)}`];
     if (p.typical_price != null) parts.push(p.price_variable ? 'Preis nach Gewicht' : `Ø ${fmtMoney(p.typical_price)}`);
     const sub = [p.brand, p.package_size ? `${p.package_size} ${p.package_unit || ''}`.trim() : null].filter(Boolean).join(' · ');
+    const perMonth = (p.purchases_12m / 12).toLocaleString('de-DE', { maximumFractionDigits: 1 });
+    const freq = `${p.purchase_count}× gekauft · ca. ${perMonth}× pro Monat (letzte 12 Monate)`;
     return `<label class="plan-row">
       <input type="checkbox" data-id="${p.product_id}" ${selected.has(p.product_id) ? 'checked' : ''}>
       <div class="plan-row-main">
         <div class="plan-row-title">${escHtml(p.name)} ${badge[p.status] || ''}</div>
-        <div class="plan-row-meta">${escHtml(parts.join(' · '))}${sub ? `<br>${escHtml(sub)}` : ''}</div>
+        <div class="plan-row-meta">${escHtml(parts.join(' · '))}<br>${escHtml(freq)}${sub ? `<br>${escHtml(sub)}` : ''}</div>
       </div>
     </label>`;
   }).join('');

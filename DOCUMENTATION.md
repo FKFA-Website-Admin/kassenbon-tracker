@@ -319,7 +319,8 @@ anschließend prüfen können, wo sie am günstigsten zu bekommen sind (auch onl
   Tagen** gekauft hast, mit Häkchen zum Auswählen.
 
 **Informationen je Stammartikel**: der typische Kaufabstand („alle ~13 Tage"), wann
-du ihn zuletzt gekauft hast, der übliche Preis und ein Status:
+du ihn zuletzt gekauft hast, der übliche Preis, die **Kaufhäufigkeit** („12× gekauft ·
+ca. 1× pro Monat (letzte 12 Monate)") und ein Status:
 
 | Status | Bedeutung |
 |---|---|
@@ -499,9 +500,8 @@ KI-Anbieter-Konto, kein Drittanbieter-Hosting).
 
 In der Reihenfolge wachsender Datenbasis-Anforderung: allgemeine Export-Funktion →
 Einkaufsverhalten-Auswertung → Kategorie-Zeitverlauf → (sobald mehr marktübergreifende
-Käufe vorliegen) Preisindex und Warenkorb-Vergleich. Naheliegend ist außerdem, die
-Kaufhäufigkeiten (Käufe gesamt, Käufe pro Monat) direkt in der Einkaufsplanung
-anzuzeigen — die Daten liefert die API bereits.
+Käufe vorliegen) Preisindex und Warenkorb-Vergleich. Die Einkaufsplanung zeigt bereits
+Kaufhäufigkeiten (Käufe gesamt, Käufe pro Monat) je Stammartikel.
 
 ---
 
