@@ -513,12 +513,29 @@ async function replaceItems(env, receiptId, items) {
 // Letzter bekannter Preispunkt je (Produktvariante, Markt) aus Bons und manuellen Beobachtungen.
 // Bei gleichem Datum gewinnt die manuelle Beobachtung. Lose Ware (Preis je kg) wird als
 // Packung "1 kg" geführt; die Menge gilt nur als sicher, wenn pack_status bestätigt ist.
+// Anzeigename eines Marktes: bei kurzen/gleichlautenden Namen (z. B. "ALDI") den Ort anhängen.
+function storeLabel(name, address) {
+  const m = /\d{5}\s+([^,\d]+?)(?:,|$)/.exec(address || "");
+  const city = m ? m[1].trim() : "";
+  return city && !String(name || "").toLowerCase().includes(city.toLowerCase()) && String(name || "").length <= 12 ? `${name} ${city}` : name;
+}
+// D1 erlaubt höchstens 100 gebundene Werte je Abfrage: lange ID-Listen in Blöcken abfragen.
+const chunk = (arr, n = 80) => {
+  const out = [];
+  for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n));
+  return out;
+};
 async function loadPricePoints(env, productIds) {
+  const all = [];
+  for (const part of chunk(productIds)) all.push(...(await loadPricePointsChunk(env, part)));
+  return all;
+}
+async function loadPricePointsChunk(env, productIds) {
   if (!productIds.length) return [];
   const ph = productIds.map(() => "?").join(",");
   const obs = await env.DB.prepare(
     `SELECT * FROM (
-       SELECT o.product_id, o.store_id, s.name AS store_name, o.pack_qty, o.pack_unit, o.price_cents, o.bio_status,
+       SELECT o.product_id, o.store_id, s.name AS store_name, s.address AS store_address, o.pack_qty, o.pack_unit, o.price_cents, o.bio_status,
               o.observed_at, o.source, o.is_offer, o.offer_until,
               ROW_NUMBER() OVER (PARTITION BY o.product_id, o.store_id ORDER BY o.observed_at DESC, o.id DESC) AS rn
        FROM price_observations o JOIN stores s ON s.id = o.store_id
@@ -529,7 +546,7 @@ async function loadPricePoints(env, productIds) {
     .all();
   const bon = await env.DB.prepare(
     `SELECT * FROM (
-       SELECT i.product_id, r.store_id, s.name AS store_name, i.quantity, i.unit_price_cents, i.total_price_cents,
+       SELECT i.product_id, r.store_id, s.name AS store_name, s.address AS store_address, i.quantity, i.unit_price_cents, i.total_price_cents,
               i.pack_qty, i.pack_unit, i.pack_status, r.purchase_date AS day,
               ROW_NUMBER() OVER (PARTITION BY i.product_id, r.store_id ORDER BY r.purchase_date DESC, i.id DESC) AS rn
        FROM items i JOIN receipts r ON r.id = i.receipt_id JOIN stores s ON s.id = r.store_id
@@ -544,7 +561,7 @@ async function loadPricePoints(env, productIds) {
     byKey.set(`${o.product_id}:${o.store_id}`, {
       product_id: o.product_id,
       store_id: o.store_id,
-      store_name: o.store_name,
+      store_name: storeLabel(o.store_name, o.store_address),
       source: o.source,
       observed_at: o.observed_at,
       price_cents: o.price_cents,
@@ -566,7 +583,7 @@ async function loadPricePoints(env, productIds) {
     byKey.set(key, {
       product_id: b.product_id,
       store_id: b.store_id,
-      store_name: b.store_name,
+      store_name: storeLabel(b.store_name, b.store_address),
       source: "bon",
       observed_at: b.day,
       price_cents: priceCents,
@@ -871,9 +888,11 @@ async function computeOptimization(env, mode, scope = "stamm") {
     }
   }
   const candIds = [...cand];
-  const info = new Map(
-    (await env.DB.prepare(`SELECT id, canonical_name, brand, category, bio_status FROM products WHERE id IN (${ph(candIds)})`).bind(...candIds).all()).results.map((r) => [r.id, r])
-  );
+  const info = new Map();
+  for (const part of chunk(candIds)) {
+    const res = await env.DB.prepare(`SELECT id, canonical_name, brand, category, bio_status FROM products WHERE id IN (${ph(part)})`).bind(...part).all();
+    for (const r of res.results) info.set(r.id, r);
+  }
   const points = await loadPricePoints(env, candIds);
   const pointsByProduct = new Map();
   for (const p of points) {
@@ -947,7 +966,7 @@ async function computeOptimization(env, mode, scope = "stamm") {
   for (const it of items) for (const s of Object.keys(it.prices)) allStores.add(Number(s));
   const storeIds = [...new Set([...allStores, settings.base_store_id, ...[...detail.values()].flatMap((d) => [...d.tests.map((t) => t.store_id), ...d.nonbio.map((t) => t.store_id)])])];
   const storeNames = new Map(
-    (await env.DB.prepare(`SELECT id, name, address FROM stores WHERE id IN (${ph(storeIds)})`).bind(...storeIds).all()).results.map((r) => [r.id, r])
+    (await env.DB.prepare(`SELECT id, name, address FROM stores WHERE id IN (${ph(storeIds)})`).bind(...storeIds).all()).results.map((r) => [r.id, { ...r, name: storeLabel(r.name, r.address) }])
   );
   const others = [];
   for (const sid of allStores) {

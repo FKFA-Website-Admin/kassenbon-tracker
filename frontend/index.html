@@ -479,7 +479,7 @@
     Mehr
   </div>
 
-  <section id="tab-home" class="tab active">
+  <section id="tab-home" class="tab">
     <h1>Übersicht</h1>
     <p class="subtitle">Nächster Einkauf, Sparpotenzial und offene Aufgaben.</p>
     <div id="homeBody"></div>
@@ -500,7 +500,7 @@
     </div>
   </section>
 
-  <section id="tab-capture" class="tab">
+  <section id="tab-capture" class="tab active">
     <h1>Bon erfassen</h1>
     <p class="subtitle">Fotografiere einen Kassenbon – die App liest Markt, Artikel und Preise automatisch aus.</p>
 
@@ -897,11 +897,11 @@
 </main>
 
 <nav>
-  <button data-tab="tab-home" class="active">
+  <button data-tab="tab-home">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5h4v5"/></svg>
     Übersicht
   </button>
-  <button data-tab="tab-capture">
+  <button data-tab="tab-capture" class="active">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="14" r="3.4"/></svg>
     Erfassen
   </button>
@@ -3398,7 +3398,7 @@ document.getElementById('btnMoreSettings').addEventListener('click', () => {
   setPlanView('markets');
   setTimeout(() => { const d = document.querySelector('#marketBody details'); if (d) d.open = true; }, 1800);
 });
-activateTab('tab-home');
+activateTab('tab-capture');  // Startseite: Bon erfassen
 
 // ---------- PWA service worker (app-shell caching) ----------
 if ('serviceWorker' in navigator) {
