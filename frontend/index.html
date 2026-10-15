@@ -2425,6 +2425,7 @@ function renderGroupDetail(d) {
     <div class="card">
       <h3>Produkte in dieser Gruppe</h3>
       <p class="card-hint">Gewertet wird nur, was Menge, Bio-Status und Freigabe erfüllt. „Menge fehlt": im Tab Mengen ergänzen. „Bio ungeklärt": im Produkt unter Produktliste → Bio setzen.</p>
+      ${d.members.some((m) => m.approval === 'unklar') ? '<button type="button" class="secondary" id="cmpApproveAll" style="margin:6px 0 4px;">Alle noch unklaren als gleichwertig freigeben</button>' : ''}
       ${d.members.map((m) => `
         <div class="v2-row" data-pid="${m.product_id}">
           <div class="v2-row-title">${escHtml(m.name)} ${m.brand ? `<span class="badge badge-muted">${escHtml(m.brand)}</span>` : ''} ${bioBadgeHtml(m.bio_status || (m.bio_effective === 'ja' ? 'ja' : null), m.bio_suggestion)}</div>
@@ -2450,6 +2451,16 @@ function renderGroupDetail(d) {
     try {
       await apiSend('PUT', '/api/groups/' + g.id, { base_unit: document.getElementById('cmpUnit').value, require_bio: document.getElementById('cmpBio').checked });
       showToast('Gruppe gespeichert.', 'success');
+      loadCompare();
+    } catch (e) { showToast(friendlyError('save', e), 'danger'); }
+  });
+  const approveAll = document.getElementById('cmpApproveAll');
+  if (approveAll) approveAll.addEventListener('click', async () => {
+    const open = d.members.filter((m) => m.approval === 'unklar');
+    if (!confirm(`${open.length} noch unklare Produkte als gleichwertig freigeben? Einzelne kannst du danach wieder ändern.`)) return;
+    try {
+      for (const m of open) await apiSend('PUT', `/api/groups/${g.id}/members/${m.product_id}`, { approval: 'gleichwertig_freigegeben' });
+      showToast('Freigegeben.', 'success');
       loadCompare();
     } catch (e) { showToast(friendlyError('save', e), 'danger'); }
   });

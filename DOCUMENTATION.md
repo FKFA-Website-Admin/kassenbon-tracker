@@ -393,7 +393,8 @@ wird dennoch **als Hinweis** angezeigt, wenn er deutlich günstiger ist (Standar
 unter dem besten Bio-Preis, einstellbar unter Einkaufen → Marktlisten → Einstellungen) oder wenn
 es gar keinen Bio-Preis gibt. Er wird nie in die Ersparnis eingerechnet — die Entscheidung bleibt
 bei dir. Der Hinweis erscheint in der Gruppe, in den Marktlisten und im „Nächsten Einkauf".
-Neue Produkte starten immer als „unklar". „Bio Greno"/„Biogreno" gelten auch ohne gesetztes
+Neue Produkte starten immer als „unklar"; mit „Alle noch unklaren als gleichwertig freigeben"
+gibst du eine ganze Gruppe auf einmal frei (einzelne lassen sich danach wieder ändern). „Bio Greno"/„Biogreno" gelten auch ohne gesetztes
 Bio-Feld als Bio; „Bio" im Namen ist dagegen nur ein Vorschlag.
 
 **Vorbelegte Gruppen**: Haferdrink (Oatly Barista; My Vay als Geschmackstest offen, keine
@@ -1038,7 +1039,8 @@ Kassenbon-Tracker/
 │   ├── 0005_quantities_prices.sql
 │   ├── 0006_product_groups.sql
 │   ├── 0007_settings.sql
-│   └── 0008_plan_items.sql
+│   ├── 0008_plan_items.sql
+│   └── 0009_import_id.sql
 ├── worker/src/index.js     Die gesamte API (Routing + Logik)
 ├── frontend/
 │   ├── index.html           Die gesamte App-Oberfläche
@@ -1161,6 +1163,27 @@ SQLite-Datei laden (z. B. mit `sqlite3` oder Python `executescript`) und Zeilenz
 Summen vergleichen; das gleiche Verfahren eignet sich, um neue Migrationen vorab zu testen.
 `npm test` führt die Tests der Rechenlogik aus (`worker/test/pack.test.js` und
 `worker/test/compare.test.js`, `worker/test/optimize.test.js`).
+
+## Einmaliger Direktimport von Marktpreisen (15.10.2026)
+
+Vorhandene, in Excel erfasste Marktpreise wurden kontrolliert in die Datenbank übernommen — ohne
+neue App-Funktion und ohne `receipts` oder `items` anzufassen. Regeln und Ergebnis:
+
+- **Vorgehen:** Backup, Staging und Abgleich in einer lokalen Kopie des Backups, Prüfbericht mit
+  Zahlen, erst danach der Import (SQL-Datei, idempotent über `price_observations.import_id`,
+  Migration 0009). Vorher/Nachher: Bons, Positionen und Summen unverändert.
+- **Bons haben Vorrang:** Ein Excel-Preis überschreibt nie einen Bonpreis; die EDEKA-Referenz
+  (historische Richtpreise, 63 von 94 Preisen stehen bereits in der Bon-Historie) wurde nicht importiert.
+- **Importiert:** 17 ALDI-Tangstedt-Varianten (eigener Markt, Duplikate derselben Variante
+  zusammengefasst) und 34 famila-Preise mit vom Nutzer bestätigter Menge; Beobachtungsdatum
+  09.10.2026, Quelle `excel_import`. Offene Fälle (Menge nachzureichen) und Online-Händler
+  (dm, Rossmann, KoRo) wurden nicht importiert.
+- **Varianten und Gruppen:** Der Preis gehört zur tatsächlich bei ALDI/famila gefundenen Variante,
+  nicht zum Excel-Namen. 39 neue Varianten wurden angelegt, bestehende Produkt-IDs nicht geändert.
+  Alle Produkte einer Warenart liegen in einer Vergleichsgruppe (38 Gruppen, z. B. „Stremellachs"
+  unabhängig von der Marke); alle Zuordnungen starten als „unklar", die Freigabe entscheidet der Nutzer.
+- **Bio:** Konventionelle ALDI-Varianten wurden als „nicht Bio" geführt; Bio ist bevorzugt, Nicht-Bio
+  erscheint nur als Hinweis.
 
 ## Bekannte Betriebseigenheiten
 
