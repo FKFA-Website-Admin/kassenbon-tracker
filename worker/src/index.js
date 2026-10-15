@@ -192,7 +192,7 @@ async function classifyCategories(env, storeName, storeAddress, itemNames) {
     `If the store category is NOT "Supermarkt" or "Bäckerei", set every item's category to "" (empty string).\n` +
     `4. For those same grocery items, also propose a cleaned-up canonical_name (expand obvious abbreviations ` +
     `only when confident, e.g. "Bio E.Schmand" -> "Bio Schmand"; otherwise reuse the original text) and, if a ` +
-    `brand is identifiable in the text (e.g. "Kerrygold", "Landliebe"), its brand name — else "". Keep ` +
+    `brand is identifiable in the text (e.g. "Kerrygold", "Landliebe"), its brand name — else "". Expand the receipt abbreviation "Detk." to "Dr. Oetker". Keep ` +
     `canonical_name in German — never translate words to English (e.g. "Sahne" stays "Sahne", not "Cream").\n\n` +
     `Items (in order): ${JSON.stringify(names)}\n\n` +
     `Respond with ONLY a JSON object, no prose: {"store_category": "...", "chain_name": "...", ` +
@@ -411,6 +411,7 @@ function correctItemType(name, total, given) {
   if (type !== "product") return type;
   const n = normalize(name);
   if (/^(summe|gesamtsumme|zwischensumme|sub ?total|total|gesamt|zu zahlen)$/.test(n)) return "subtotal";
+  if (/^(mwst|mehrwertsteuer|ust)( |$)/.test(n)) return "subtotal"; // Steuerzeilen sind keine Artikel
   if (/^leergut/.test(n)) return "deposit_return";
   if (/^pfand/.test(n)) return total != null && total < 0 ? "deposit_return" : "deposit";
   if (/(rabatt|coupon|gutschein)/.test(n) && total != null && total < 0) return "discount";
