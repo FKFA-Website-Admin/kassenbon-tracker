@@ -658,6 +658,15 @@
         <p class="card-hint">Preise direkt im Markt eintragen – auch ohne Bon. Neue Preise werden als Verlauf gespeichert, alte nicht überschrieben.</p>
         <label class="field-label">Markt</label>
         <select id="priceStore"></select>
+        <button type="button" class="text-btn" id="btnNewStore" style="padding-left:0;">+ Neuen Markt anlegen</button>
+        <form id="newStoreForm" style="display:none; margin-bottom:6px;">
+          <input name="name" placeholder="Name, z. B. Rossmann Ahrensburg" required>
+          <input name="address" placeholder="Ort / Adresse (optional)" style="margin-top:8px;">
+          <select name="category" style="margin-top:8px;">
+            <option>Drogerie</option><option>Supermarkt</option><option>Bäckerei</option><option>Baumarkt</option><option>Sonstiges</option>
+          </select>
+          <button type="submit" class="primary" style="margin-top:10px;">Markt anlegen</button>
+        </form>
         <input id="priceSearch" placeholder="Produkt suchen …" style="margin-top:10px;">
         <button type="button" class="secondary" id="btnPriceCsv" style="margin-top:12px;">Alle Marktpreise als CSV laden</button>
       </div>
@@ -2318,6 +2327,11 @@ const STATUS_BADGE = {
 };
 let cmpGroupId = null;
 
+function nonBioHintText(h) {
+  const pct = h.percent_cheaper != null ? ` – ${h.percent_cheaper} % günstiger als der beste Bio-Preis` : ' – kein Bio-Preis bekannt';
+  return `Hinweis Nicht-Bio: ${fmtMoney(h.base_price)}/${h.base_unit} · ${escHtml(h.store_name || '')} · ${escHtml(h.product_name || h.variant_name || '')} (${escHtml(h.bio_detail || 'kein Bio')})${pct}. Zählt nicht als Ersparnis.`;
+}
+
 function bestLine(b) {
   if (!b) return '<span class="muted">Noch kein vergleichbarer Preis – Mengen, Bio-Status und Freigaben klären.</span>';
   return `Bester gültiger Preis: <strong>${fmtMoney(b.base_price)}/${b.base_unit}</strong> · ${escHtml(b.store_name)} · ${escHtml(b.product_name)} (${isoToDe(b.observed_at)})`;
@@ -2350,14 +2364,14 @@ function renderGroupList(groups) {
           <select name="base_unit"><option value="kg">Preis je kg</option><option value="l">Preis je Liter</option><option value="Stück">Preis je Stück</option></select>
           <select name="category">${itemCategoryOptionsHtml('')}</select>
         </div>
-        <label class="v2-check"><input type="checkbox" name="require_bio"> Bio ist Pflicht (konventionell ist keine Alternative)</label>
+        <label class="v2-check"><input type="checkbox" name="require_bio"> Bio bevorzugt (Nicht-Bio zählt nicht als Ersparnis, wird aber bei deutlichem Preisvorteil als Hinweis gezeigt)</label>
         <button type="submit" class="primary" style="margin-top:10px;">Gruppe anlegen</button>
       </form>
     </div>
     <div class="card">${groups.length ? groups.map((g) => `
       <div class="v2-row" data-gid="${g.id}" style="cursor:pointer;">
-        <div class="v2-row-title">${escHtml(g.name)} ${g.require_bio ? '<span class="badge badge-ok">Bio Pflicht</span>' : ''} <span class="badge badge-muted">je ${g.base_unit}</span></div>
-        <div class="v2-row-meta">${g.member_count} Produkte${g.not_approved ? ` · ${g.not_approved} noch nicht freigegeben` : ''}<br>${bestLine(g.best.normal)}${g.best.offer ? `<br>Angebot: ${fmtMoney(g.best.offer.base_price)}/${g.best.offer.base_unit} · ${escHtml(g.best.offer.store_name)}` : ''}</div>
+        <div class="v2-row-title">${escHtml(g.name)} ${g.require_bio ? '<span class="badge badge-ok">Bio bevorzugt</span>' : ''} <span class="badge badge-muted">je ${g.base_unit}</span></div>
+        <div class="v2-row-meta">${g.member_count} Produkte${g.not_approved ? ` · ${g.not_approved} noch nicht freigegeben` : ''}<br>${bestLine(g.best.normal)}${g.nonbio_hint ? `<br><span style="color:var(--accent);">${nonBioHintText(g.nonbio_hint)}</span>` : ''}${g.best.offer ? `<br>Angebot: ${fmtMoney(g.best.offer.base_price)}/${g.best.offer.base_unit} · ${escHtml(g.best.offer.store_name)}` : ''}</div>
       </div>`).join('') : '<p class="muted">Noch keine Gruppen.</p>'}</div>`;
   document.getElementById('btnNewGroup').addEventListener('click', () => {
     const f = document.getElementById('newGroupForm');
@@ -2400,11 +2414,11 @@ function renderGroupDetail(d) {
     </span>
     <div class="card">
       <h3>${escHtml(g.name)}</h3>
-      <p class="v2-row-meta" style="margin:0 0 8px;">${bestLine(d.best.normal)}${d.best.offer ? `<br>Angebot: ${fmtMoney(d.best.offer.base_price)}/${d.best.offer.base_unit} · ${escHtml(d.best.offer.store_name)}` : ''}</p>
+      <p class="v2-row-meta" style="margin:0 0 8px;">${bestLine(d.best.normal)}${d.nonbio_hint ? `<br><span style="color:var(--accent);">${nonBioHintText(d.nonbio_hint)}</span>` : ''}${d.best.offer ? `<br>Angebot: ${fmtMoney(d.best.offer.base_price)}/${d.best.offer.base_unit} · ${escHtml(d.best.offer.store_name)}` : ''}</p>
       ${g.note ? `<p class="card-hint">${escHtml(g.note)}</p>` : ''}
       <div class="flex" style="margin-top:8px;">
         <select id="cmpUnit"><option value="kg" ${g.base_unit === 'kg' ? 'selected' : ''}>Preis je kg</option><option value="l" ${g.base_unit === 'l' ? 'selected' : ''}>Preis je Liter</option><option value="Stück" ${g.base_unit === 'Stück' ? 'selected' : ''}>Preis je Stück</option></select>
-        <label class="v2-check" style="margin:0;"><input type="checkbox" id="cmpBio" ${g.require_bio ? 'checked' : ''}> Bio Pflicht</label>
+        <label class="v2-check" style="margin:0;"><input type="checkbox" id="cmpBio" ${g.require_bio ? 'checked' : ''}> Bio bevorzugt</label>
       </div>
       <button type="button" class="secondary" id="cmpSaveGroup" style="margin-top:10px;">Gruppe speichern</button>
     </div>
@@ -2589,6 +2603,25 @@ document.getElementById('priceStore').addEventListener('change', (ev) => {
   loadPriceView();
 });
 document.getElementById('priceSearch').addEventListener('input', () => renderPriceList());
+document.getElementById('btnNewStore').addEventListener('click', () => {
+  const f = document.getElementById('newStoreForm');
+  f.style.display = f.style.display === 'none' ? 'block' : 'none';
+});
+document.getElementById('newStoreForm').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  try {
+    const { store } = await apiSend('POST', '/api/stores', { name: f.name.value, address: f.address.value, category: f.category.value });
+    try { localStorage.setItem(PRICE_STORE_KEY, String(store.id)); } catch (_) {}
+    priceStoresLoaded = false;
+    f.reset();
+    f.style.display = 'none';
+    showToast('Markt angelegt.', 'success');
+    loadPriceView();
+  } catch (e) {
+    showToast(friendlyError('save', e), 'danger');
+  }
+});
 
 function renderPriceList() {
   const listEl = document.getElementById('priceList');
@@ -2812,6 +2845,8 @@ function renderMarketLists() {
           <div><label class="field-label">Einkaufsrhythmus (Tage)</label><input id="setCycle" type="number" step="1" min="1" max="90" inputmode="numeric" value="${st.cycle_days}"></div>
           <div><label class="field-label">Preise gelten (Tage)</label><input id="setStale" type="number" step="1" min="7" max="365" inputmode="numeric" value="${st.stale_days}"></div>
         </div>
+        <label class="field-label">Nicht-Bio-Hinweis ab … % günstiger</label>
+        <input id="setNonBio" type="number" step="1" min="5" max="90" inputmode="numeric" value="${st.nonbio_hint_percent}">
         <button type="button" class="secondary" id="btnSaveSettings" style="margin-top:10px;">Einstellungen speichern</button>
       </details>
     </div>
@@ -2827,7 +2862,7 @@ function renderMarketLists() {
           <input type="checkbox" data-key="${key}" ${checks[key] ? 'checked' : ''}>
           <div class="plan-row-main">
             <div class="plan-row-title">${escHtml(it.name)}${l.qty ? ` <span class="badge badge-muted">${escHtml(l.qty)}</span>` : ''}${it.saving_per_cycle > 0 ? ` <span class="badge badge-ok">spart ${fmtMoney(it.saving_per_cycle)}</span>` : ''}</div>
-            <div class="plan-row-meta">${escHtml(l.price)}${it.variant_name && it.variant_name !== it.name ? `<br>${escHtml(it.variant_name)}` : ''}${it.notes.length ? `<br><span style="color:var(--warning);">${escHtml(it.notes.join(' · '))}</span>` : ''}</div>
+            <div class="plan-row-meta">${escHtml(l.price)}${it.variant_name && it.variant_name !== it.name ? `<br>${escHtml(it.variant_name)}` : ''}${it.nonbio_hint ? `<br><span style="color:var(--accent);">Nicht-Bio günstiger: ${escHtml(it.nonbio_hint.variant_name || '')} (${escHtml(it.nonbio_hint.store_name || '')}, ${fmtMoney(it.nonbio_hint.base_price)}/${it.nonbio_hint.base_unit}) – nicht eingerechnet</span>` : ''}${it.notes.length ? `<br><span style="color:var(--warning);">${escHtml(it.notes.join(' · '))}</span>` : ''}</div>
           </div>
         </label>`;
       }).join('');
@@ -2854,6 +2889,7 @@ function renderMarketLists() {
         max_markets: parseInt(document.getElementById('setMax').value, 10),
         cycle_days: parseInt(document.getElementById('setCycle').value, 10),
         stale_days: parseInt(document.getElementById('setStale').value, 10),
+        nonbio_hint_percent: parseInt(document.getElementById('setNonBio').value, 10),
       });
       showToast('Einstellungen gespeichert.', 'success');
       loadMarketLists();
@@ -3243,6 +3279,7 @@ function renderNextShop(opt) {
       <p style="margin:8px 0 0;">${opt.plan_open} Artikel offen${opt.plan_done ? `, ${opt.plan_done} bereits gekauft` : ''}.</p>
       <p style="margin:8px 0 0;">${rec}</p>${others}
       ${t.open_tests ? `<p class="card-hint" style="margin-top:8px;">${t.open_tests} Artikel haben eine günstigere Alternative im Geschmackstest – sie ist <strong>nicht</strong> eingerechnet.</p>` : ''}
+      ${t.nonbio_hints ? `<p class="card-hint" style="margin-top:8px;">${t.nonbio_hints} Artikel gibt es als Nicht-Bio deutlich günstiger – nur als Hinweis, Bio hat Vorrang.</p>` : ''}
       ${unsure ? `<p class="card-hint" style="margin-top:8px;">Unsicher: ${unsure}. Es werden keine Preise geschätzt.</p>` : ''}
       <div class="seg" id="nextModeSeg" style="margin-top:12px;">
         <button type="button" data-mode="few_visits" class="${marketMode === 'few_visits' ? 'active' : ''}">Wenige Marktbesuche</button>
@@ -3258,7 +3295,8 @@ function renderNextShop(opt) {
         cat = c;
         const l = marketItemLine(it);
         const isDone = done.has(it.product_id);
-        const test = it.test_hint ? `<br><span style="color:var(--accent);">Test offen: ${escHtml(it.test_hint.variant_name || '')} (${escHtml(it.test_hint.store_name || '')}, ${fmtMoney(it.test_hint.base_price)}/${it.test_hint.base_unit})</span>` : '';
+        const test = (it.test_hint ? `<br><span style="color:var(--accent);">Test offen: ${escHtml(it.test_hint.variant_name || '')} (${escHtml(it.test_hint.store_name || '')}, ${fmtMoney(it.test_hint.base_price)}/${it.test_hint.base_unit})</span>` : '') +
+          (it.nonbio_hint ? `<br><span style="color:var(--accent);">Nicht-Bio günstiger: ${escHtml(it.nonbio_hint.variant_name || '')} (${escHtml(it.nonbio_hint.store_name || '')}, ${fmtMoney(it.nonbio_hint.base_price)}/${it.nonbio_hint.base_unit}${it.nonbio_hint.percent_cheaper != null ? `, ${it.nonbio_hint.percent_cheaper} % günstiger` : ''}) – nicht eingerechnet</span>` : '');
         return `${head}<label class="plan-row" style="padding:10px 0;${isDone ? 'opacity:.55;' : ''}">
           <input type="checkbox" data-pid="${it.product_id}" ${isDone ? 'checked' : ''}>
           <div class="plan-row-main">

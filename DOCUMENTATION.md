@@ -356,7 +356,9 @@ offen). Alle Änderungen werden protokolliert.
 **Aufbau**: Im Tab „Produkte" auf **Marktpreise** tippen, Markt wählen. Die Liste zeigt die
 aktiven Stammprodukte nach Kategorien mit dem letzten bekannten Preis dieses Marktes (aus
 Bons oder manuell erfasst), dem Grundpreis und einem Hinweis „veraltet" nach 60 Tagen.
-„Preis erfassen" öffnet pro Artikel: Menge, Einheit, Preis, Bio (ja/nein/ungeklärt),
+Für einen Markt, der noch nicht in der Liste steht (z. B. Rossmann oder dm vor Ort),
+legst du ihn mit „+ Neuen Markt anlegen" an (Name, optional Adresse, Kategorie) — ein Bon ist
+dafür nicht nötig. „Preis erfassen" öffnet pro Artikel: Menge, Einheit, Preis, Bio (ja/nein/ungeklärt),
 Angebot (mit optionalem Ende), Bemerkung und optional eine **andere Marke/Eigenmarke**
 (z. B. famila „Jeden Tag") — sie wird als eigene Variante angelegt und dem Stammprodukt
 als Alternative zugeordnet. Neue Preise werden als Verlauf **angehängt**, alte nie
@@ -371,7 +373,7 @@ Grundpreis, Bio, Quelle und Datum für Excel.
 **Aufbau**: Im Tab „Produkte" auf **Vergleich** tippen. Eine **Vergleichsgruppe** fasst
 Varianten zusammen, die für denselben Zweck taugen könnten, z. B. „Bio-Paprika rot" oder
 „Haferdrink (Oatly Barista)". Je Gruppe legst du die Einheit für den Grundpreis fest und ob
-**Bio Pflicht** ist. Jedes Produkt in der Gruppe hat eine **Freigabe**:
+**Bio bevorzugt** ist. Jedes Produkt in der Gruppe hat eine **Freigabe**:
 
 | Freigabe | Bedeutung |
 |---|---|
@@ -381,10 +383,16 @@ Varianten zusammen, die für denselben Zweck taugen könnten, z. B. „Bio-Papri
 | abgelehnt / unklar | wird nicht gewertet |
 
 Jeder Preis in der Gruppe trägt einen ausdrücklichen **Status**: *vergleichbar*,
-*Geschmackstest offen*, *Bio-Abweichung* (bei Bio-Pflicht: konventionell oder Bio ungeklärt),
+*Geschmackstest offen*, *Bio-Abweichung* (bei „Bio bevorzugt": nicht Bio oder Bio ungeklärt),
 *Menge fehlt*, *Preis veraltet* (älter als 60 Tage oder Angebot abgelaufen) oder *nicht
 vergleichbar* (falsche Einheit, abgelehnt, Freigabe unklar). Als **bester Preis** zählt nur
 der niedrigste Grundpreis mit Status *vergleichbar*; Angebote werden getrennt ausgewiesen.
+**Bio bevorzugt, Nicht-Bio nur als Hinweis**: Ist „Bio bevorzugt" gesetzt, zählen nur Bio-Preise
+als Ersparnis. Ein Nicht-Bio-Preis, der sonst alle Kriterien erfüllt (Menge, Freigabe, frisch),
+wird dennoch **als Hinweis** angezeigt, wenn er deutlich günstiger ist (Standard: mindestens 25 %
+unter dem besten Bio-Preis, einstellbar unter Einkaufen → Marktlisten → Einstellungen) oder wenn
+es gar keinen Bio-Preis gibt. Er wird nie in die Ersparnis eingerechnet — die Entscheidung bleibt
+bei dir. Der Hinweis erscheint in der Gruppe, in den Marktlisten und im „Nächsten Einkauf".
 Neue Produkte starten immer als „unklar". „Bio Greno"/„Biogreno" gelten auch ohne gesetztes
 Bio-Feld als Bio; „Bio" im Namen ist dagegen nur ein Vorschlag.
 
@@ -395,7 +403,7 @@ Artikels sind als „identisch" eingetragen – alles andere wartet auf deine En
 
 **Preis-Hinweis nach dem Speichern**: Er nutzt jetzt dieselbe Logik. Verglichen wird nur mit
 bestätigter Menge (Grundpreis), derselben Variante oder freigegebenen Gruppenmitgliedern, bei
-Bio-Pflicht nur mit Bio und nur mit frischen Preisen. Bei unbekannter Menge, Bio-Abweichung
+Bio-Vorgabe nur mit Bio und nur mit frischen Preisen. Bei unbekannter Menge, Bio-Abweichung
 oder ungetesteten Alternativen erscheint kein Hinweis.
 
 ### Einkaufen: Marktlisten (fest, optimiert)
@@ -437,7 +445,7 @@ dann einen zusätzlichen Markt empfehlen, wenn sich der Besuch für genau diesen
 
 **So funktioniert es**: Grundlage ist deine **Auswahl** (siehe nächster Abschnitt) mit den
 gewählten Mengen; bereits gekaufte (abgehakte) Artikel zählen nicht mehr. Die Rechenregeln
-sind dieselben wie bei den festen Marktlisten (frische Preise, bestätigte Mengen, Bio-Pflicht,
+sind dieselben wie bei den festen Marktlisten (frische Preise, bestätigte Mengen, Bio-Vorrang,
 nur freigegebene Alternativen, Mindestersparnis je Zusatzmarkt). Pro Markt siehst du die
 Einkaufsliste mit Menge, Preis und Grundpreis, die **Summe** der bekannten Preise (plus Anzahl
 der Artikel ohne Preis), die **Ersparnis gegenüber dem Basismarkt**, den **Preisstand** (ältester
@@ -606,7 +614,7 @@ der sich gezielt nach günstigeren Bezugsquellen suchen lässt.
   Export (Text/CSV) und Suchlinks zu Preisvergleichsdiensten
 - Packungsmengen je Bonposition (aus dem Bontext, nie geraten), Nachpflege „Mengen
   vervollständigen", Bio-Status je Produktvariante (mit Namensvorschlag)
-- Vergleichsgruppen mit Freigabe je Variante, Bio-Pflicht und Grundpreisvergleich (€/kg, €/l,
+- Vergleichsgruppen mit Freigabe je Variante, „Bio bevorzugt" und Grundpreisvergleich (€/kg, €/l,
   €/Stück); Preis-Hinweis nutzt dieselbe Logik
 - Dynamische Einkaufsempfehlung für die aktuelle Auswahl (serverseitig gespeichert, geräteübergreifend,
   mit Abhaken und automatischem „gekauft" beim Bon-Speichern) und neue Navigation mit Übersicht
@@ -745,12 +753,12 @@ Bio-Vorschlag) liegt als reine Funktionen in `worker/src/pack.js` (Tests: `npm t
 `identisch`, `gleichwertig_freigegeben`, `test_offen`, `abgelehnt`, `unklar`). Ein Produkt kann in
 mehreren Gruppen sein; die Freigabe gilt je Gruppe. Die Bewertung eines Preispunkts
 (`worker/src/compare.js`, reine Funktionen mit Tests) prüft in dieser Reihenfolge: Menge bestätigt →
-Einheit passt → Bio-Pflicht → Freigabe → Frische. Nur Status „vergleichbar" zählt für den besten
+Einheit passt → Bio-Vorrang → Freigabe → Frische. Nur Status „vergleichbar" zählt für den besten
 Preis. Das Zusammenführen doppelter Produktvarianten per Weiterleitung ist noch nicht umgesetzt;
 Gruppen fangen Dubletten vorerst auf.
 
 **Einstellungen (Migration 0007):** `settings` (Schlüssel/Wert): `base_store_id`,
-`min_saving_per_visit`, `max_markets`, `cycle_days`, `stale_days`; fehlende Schlüssel nehmen
+`min_saving_per_visit`, `max_markets`, `cycle_days`, `stale_days`, `nonbio_hint_percent`; fehlende Schlüssel nehmen
 Standardwerte. Die Optimierung (`worker/src/optimize.js`, reine Funktion mit Tests) wählt Märkte
 greedy nach dem größten Zusatznutzen für den gesamten Warenkorb, ergänzt nur oberhalb der
 Mindestersparnis und räumt Märkte wieder ab, deren Artikel ein anderer günstiger abdeckt.
@@ -893,8 +901,9 @@ guten Namen nicht auf „esn designer bar" zurückstufen.
 | GET | `/api/optimize?mode=few_visits\|max_saving&scope=stamm\|plan` | Optimierte Marktlisten (fest oder für die aktuelle Auswahl) mit Ersparnis, Begründung und Unsicherheiten |
 | GET / PUT | `/api/plan` | Planungsauswahl lesen / komplett ersetzen (Menge, gekauft) |
 | GET / PUT | `/api/settings` | Einstellungen der Optimierung (Basismarkt, Mindestersparnis, Märkte, Rhythmus, Preisalter) |
+| POST | `/api/stores` | Neuen Markt ohne Bon anlegen (Name, Adresse, Kategorie) |
 | GET / POST | `/api/groups` | Vergleichsgruppen auflisten (mit bestem gültigem Grundpreis) / anlegen |
-| PUT | `/api/groups/:id` | Gruppe ändern (Name, Einheit, Bio-Pflicht, ausblenden) |
+| PUT | `/api/groups/:id` | Gruppe ändern (Name, Einheit, Bio bevorzugt, ausblenden) |
 | GET | `/api/groups/:id/compare` | Varianten mit Preispunkten, Grundpreis und Status |
 | PUT / DELETE | `/api/groups/:id/members/:productId` | Variante aufnehmen / Freigabe ändern / entfernen |
 | GET | `/api/prices/export.csv` | Alle Preispunkte mit Grundpreis, Bio, Quelle, Datum |

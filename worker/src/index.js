@@ -1,5 +1,5 @@
 import { PACK_UNITS, normalizeUnit, parsePackFromName, weighedPack, basePrice, toBase, bioSuggestion, isStale, median as medianOf } from "./pack.js";
-import { APPROVALS, APPROVED, BASE_UNITS, evaluatePoint, bestValid, effectiveBio } from "./compare.js";
+import { APPROVALS, APPROVED, BASE_UNITS, evaluatePoint, bestValid, effectiveBio, nonBioHint } from "./compare.js";
 import { optimize } from "./optimize.js";
 
 const CORS = {
@@ -619,7 +619,7 @@ async function buildGroupCompare(env, group) {
       .filter((p) => p.product_id === m.product_id)
       .map((p) => {
         const ev = evaluatePoint({ ...p, name: m.canonical_name, brand: m.brand }, m, group, now);
-        const full = { ...p, ...ev, product_name: m.canonical_name };
+        const full = { ...p, ...ev, product_name: m.canonical_name, _m: m };
         allEvaluated.push(full);
         return full;
       })
@@ -637,6 +637,16 @@ async function buildGroupCompare(env, group) {
     });
   }
   const best = bestValid(allEvaluated);
+  // Bio bevorzugt: günstigeren Nicht-Bio-Preis als Hinweis ausweisen (zählt nie als Ersparnis).
+  let nonbio = null;
+  if (group.require_bio) {
+    const settings = await loadSettings(env);
+    for (const e of allEvaluated) {
+      if (!e.bio_blocked) continue;
+      const h = nonBioHint({ point: { ...e, name: e.product_name, brand: e._m.brand }, ev: e }, null, e._m, group, now, settings.stale_days, settings.nonbio_hint_percent, best.normal ? best.normal.base_price : null);
+      if (h && (!nonbio || h.base_price < nonbio.base_price)) nonbio = { ...h, store_name: e.store_name, product_name: e.product_name, observed_at: e.observed_at };
+    }
+  }
   const brief = (p) => (p ? { store_name: p.store_name, product_name: p.product_name, base_price: p.base_price, base_unit: p.base_unit, observed_at: p.observed_at } : null);
   return {
     group: {
@@ -650,6 +660,7 @@ async function buildGroupCompare(env, group) {
     },
     members: out,
     best: { normal: brief(best.normal), offer: brief(best.offer) },
+    nonbio_hint: nonbio,
   };
 }
 
@@ -740,12 +751,13 @@ async function findPriceAlerts(env, receiptId, storeId) {
 }
 
 // ---------- V2 Lieferung 3: Einstellungen und Einkaufsoptimierung --------------------------
-const SETTING_DEFAULTS = { base_store_id: null, min_saving_per_visit: 5, max_markets: 3, cycle_days: 14, stale_days: 60 };
+const SETTING_DEFAULTS = { base_store_id: null, min_saving_per_visit: 5, max_markets: 3, cycle_days: 14, stale_days: 60, nonbio_hint_percent: 25 };
 const SETTING_RANGES = {
   min_saving_per_visit: [0, 100],
   max_markets: [1, 6],
   cycle_days: [1, 90],
   stale_days: [7, 365],
+  nonbio_hint_percent: [5, 90],
 };
 
 async function loadSettings(env) {
@@ -883,7 +895,7 @@ async function computeOptimization(env, mode, scope = "stamm") {
             ? p.plan_qty / Math.max(1, p.typical_quantity || 1)
             : 1
         : (p.purchases_12m / 365) * settings.cycle_days;
-    const d = { p, ref, perStore: new Map(), own, factor, tests: [] };
+    const d = { p, ref, perStore: new Map(), own, factor, tests: [], nonbio: [] };
     detail.set(p.product_id, d);
     if (!ref || !(ref.amount > 0)) continue;
     const ctxs = [{ pid: p.product_id, member: { approval: "identisch", bio_status: own.bio_status }, group: { base_unit: ref.unit, require_bio: 0 }, via: null }];
@@ -899,7 +911,13 @@ async function computeOptimization(env, mode, scope = "stamm") {
       const nm = info.get(ctx.pid);
       for (const pt of pointsByProduct.get(ctx.pid) || []) {
         if (pt.is_offer) continue; // Angebote gehören nicht in feste Listen
-        const ev = evaluatePoint({ ...pt, name: nm?.canonical_name, brand: nm?.brand }, ctx.member, ctx.group, now, settings.stale_days);
+        const ptx = { ...pt, name: nm?.canonical_name, brand: nm?.brand };
+        const ev = evaluatePoint(ptx, ctx.member, ctx.group, now, settings.stale_days);
+        if (ev.bio_blocked) {
+          // Bio bevorzugt: Nicht-Bio nur als Hinweis (nie in die Ersparnis)
+          const alt = evaluatePoint(ptx, ctx.member, { ...ctx.group, require_bio: 0 }, now, settings.stale_days);
+          if (alt.counts && alt.base_price != null) d.nonbio.push({ store_id: pt.store_id, variant_name: nm?.canonical_name, base_price: alt.base_price, base_unit: alt.base_unit, detail: ev.detail });
+        }
         if (!ev.counts || ev.base_price == null) continue;
         const cur = d.perStore.get(pt.store_id);
         if (!cur || ev.base_price < cur.base_price) {
@@ -927,7 +945,7 @@ async function computeOptimization(env, mode, scope = "stamm") {
 
   const allStores = new Set();
   for (const it of items) for (const s of Object.keys(it.prices)) allStores.add(Number(s));
-  const storeIds = [...new Set([...allStores, settings.base_store_id, ...[...detail.values()].flatMap((d) => d.tests.map((t) => t.store_id))])];
+  const storeIds = [...new Set([...allStores, settings.base_store_id, ...[...detail.values()].flatMap((d) => [...d.tests.map((t) => t.store_id), ...d.nonbio.map((t) => t.store_id)])])];
   const storeNames = new Map(
     (await env.DB.prepare(`SELECT id, name, address FROM stores WHERE id IN (${ph(storeIds)})`).bind(...storeIds).all()).results.map((r) => [r.id, r])
   );
@@ -956,6 +974,7 @@ async function computeOptimization(env, mode, scope = "stamm") {
   const uncertain = { no_quantity: 0, no_base_price: 0, stale_or_missing_everywhere: 0 };
   let allInBase = 0;
   let openTests = 0;
+  let openNonBio = 0;
   for (const p of planning) {
     const d = detail.get(p.product_id);
     const a = result.assignment[p.product_id];
@@ -1000,6 +1019,12 @@ async function computeOptimization(env, mode, scope = "stamm") {
       testHint = { variant_name: cheapest.variant_name, store_name: storeNames.get(cheapest.store_id)?.name, base_price: cheapest.base_price, base_unit: cheapest.base_unit };
       openTests++;
     }
+    let nonbioHint = null;
+    const nb = d.nonbio.filter((x) => !line || x.base_price <= line.base_price * (1 - settings.nonbio_hint_percent / 100)).sort((x, y) => x.base_price - y.base_price)[0];
+    if (nb) {
+      nonbioHint = { variant_name: nb.variant_name, store_name: storeNames.get(nb.store_id)?.name, base_price: nb.base_price, base_unit: nb.base_unit, percent_cheaper: line ? Math.round(((line.base_price - nb.base_price) / line.base_price) * 100) : null, detail: nb.detail };
+      openNonBio++;
+    }
     const expected = line && d.ref ? Math.round(line.price_eq * d.factor * 100) / 100 : null;
     if (expected != null) target.sum_known += expected;
     else target.unknown_count++;
@@ -1024,6 +1049,7 @@ async function computeOptimization(env, mode, scope = "stamm") {
       saving_per_cycle: a ? Math.round(a.saving * 100) / 100 : 0,
       status: p.status || null,
       test_hint: testHint,
+      nonbio_hint: nonbioHint,
       notes,
     });
     if (a && target.store_id === a.store) target.savings_per_cycle += a.saving;
@@ -1051,6 +1077,7 @@ async function computeOptimization(env, mode, scope = "stamm") {
       products: planning.length,
       with_expected_price: items.filter((it) => Object.keys(it.prices).length).length,
       open_tests: openTests,
+      nonbio_hints: openNonBio,
     },
     uncertain,
   };
@@ -1415,6 +1442,15 @@ export default {
             total_amount: fromCents(s.total_cents),
           })),
         });
+      }
+
+      // POST /api/stores — neuen Markt ohne Bon anlegen (z. B. zum Erfassen von Preisen vor Ort).
+      if (method === "POST" && path === "/api/stores") {
+        const body = await request.json();
+        const name = String(body.name || "").trim();
+        if (!name) return err("name required", 400);
+        const store = await findOrCreateStore(env, name, String(body.address || "").trim(), body.category, body.chain_name);
+        return json({ store: { id: store.id, name: store.name, address: store.address, category: store.category } }, 201);
       }
 
       // POST /api/stores/merge — folds a duplicate store (different spelling/typo variant)
@@ -2030,7 +2066,7 @@ export default {
         for (const g of groups) {
           const c = await buildGroupCompare(env, g);
           const open = c.members.filter((m) => !APPROVED.includes(m.approval)).length;
-          out.push({ ...c.group, member_count: c.members.length, not_approved: open, tests_open: c.members.filter((m) => m.approval === "test_offen").length, best: c.best });
+          out.push({ ...c.group, member_count: c.members.length, not_approved: open, tests_open: c.members.filter((m) => m.approval === "test_offen").length, best: c.best, nonbio_hint: c.nonbio_hint });
         }
         return json({ groups: out });
       }

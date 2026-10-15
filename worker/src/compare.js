@@ -33,14 +33,15 @@ export function evaluatePoint(point, member, group, now = new Date(), staleDays 
   const bp = point.pack_ok ? basePrice(point.price_cents, point.pack_qty, point.pack_unit) : null;
   const base = { base_price: bp ? bp.value : null, base_unit: bp ? bp.unit : null };
   const offerExpired = !!point.is_offer && !!point.offer_until && point.offer_until < now.toISOString().slice(0, 10);
-  const mk = (status, detail) => ({ status, detail: detail || null, ...base, offer_expired: offerExpired, counts: status === STATUS.OK });
+  const mk = (status, detail, extra) => ({ status, detail: detail || null, ...base, offer_expired: offerExpired, counts: status === STATUS.OK, ...(extra || {}) });
 
   if (!bp) return mk(STATUS.QTY, "Packungsmenge nicht bestätigt");
   if (group.base_unit && bp.unit !== group.base_unit) return mk(STATUS.NO, `Einheit ${bp.unit} passt nicht zu ${group.base_unit}`);
 
   if (group.require_bio) {
     const bio = effectiveBio(point.bio_status || member.bio_status, point.name, point.brand);
-    if (bio !== "ja") return mk(STATUS.BIO, bio === "nein" ? "kein Bio" : "Bio ungeklärt");
+    // bio_blocked: Bio ist hier das EINZIGE Hindernis — daraus kann ein Nicht-Bio-Hinweis werden.
+    if (bio !== "ja") return mk(STATUS.BIO, bio === "nein" ? "kein Bio" : "Bio ungeklärt", { bio_blocked: true });
   }
 
   const approval = member.approval || "unklar";
@@ -58,4 +59,19 @@ export function bestValid(points) {
   const pick = (arr) => arr.reduce((b, p) => (b == null || p.base_price < b.base_price ? p : b), null);
   const valid = points.filter((p) => p.counts && p.base_price != null);
   return { normal: pick(valid.filter((p) => !p.is_offer)), offer: pick(valid.filter((p) => p.is_offer)) };
+}
+
+// Bio bevorzugt, Nicht-Bio nur als Hinweis: Ein Nicht-Bio-Preis, der sonst alle Kriterien erfüllt
+// (Menge, Freigabe, frisch), aber an der Bio-Anforderung scheitert, zählt NICHT als Ersparnis.
+// Er wird jedoch angezeigt, wenn er deutlich günstiger ist als der beste Bio-Preis
+// (mindestens `percent` Prozent) bzw. wenn es gar keinen Bio-Preis gibt.
+export function nonBioHint(evaluated, groupBase, member, group, now, staleDays, percent, bestBioBasePrice) {
+  const alt = evaluatePoint(evaluated.point, member, { ...group, require_bio: 0 }, now, staleDays);
+  if (!evaluated.ev.bio_blocked || !alt.counts || alt.base_price == null) return null;
+  if (bestBioBasePrice != null) {
+    const cheaperBy = ((bestBioBasePrice - alt.base_price) / bestBioBasePrice) * 100;
+    if (cheaperBy < percent) return null;
+    return { base_price: alt.base_price, base_unit: alt.base_unit, percent_cheaper: Math.round(cheaperBy), bio_detail: evaluated.ev.detail };
+  }
+  return { base_price: alt.base_price, base_unit: alt.base_unit, percent_cheaper: null, bio_detail: evaluated.ev.detail };
 }

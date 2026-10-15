@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { evaluatePoint, bestValid, effectiveBio, STATUS } from "../src/compare.js";
+import { evaluatePoint, bestValid, effectiveBio, nonBioHint, STATUS } from "../src/compare.js";
 
 const NOW = new Date("2026-10-14T12:00:00Z");
 const bioGroup = { base_unit: "kg", require_bio: 1 };
@@ -58,4 +58,23 @@ test("Angebote: abgelaufene zählen nicht, gültige getrennt vom Normalpreis", (
   const normal = evaluatePoint(pt({}), approved, plainGroup, NOW);
   const best = bestValid([{ ...live, is_offer: true }, { ...normal, is_offer: false }]);
   assert.ok(best.offer.base_price < best.normal.base_price);
+});
+
+test("Bio bevorzugt: Nicht-Bio zählt nicht als Ersparnis, wird aber bei deutlichem Preisvorteil als Hinweis gezeigt", () => {
+  const member = { approval: "gleichwertig_freigegeben" };
+  const conv = pt({ price_cents: 159, pack_qty: 500, bio_status: "nein" }); // 3,18 €/kg
+  const ev = evaluatePoint(conv, member, bioGroup, NOW);
+  assert.equal(ev.status, STATUS.BIO);
+  assert.equal(ev.counts, false);
+  assert.equal(ev.bio_blocked, true);
+  // bester Bio-Preis 4,98 €/kg => 36 % günstiger
+  const hint = nonBioHint({ point: conv, ev }, null, member, bioGroup, NOW, 60, 25, 4.98);
+  assert.equal(hint.percent_cheaper, 36);
+  // nur 10 % günstiger => kein Hinweis
+  assert.equal(nonBioHint({ point: conv, ev }, null, member, bioGroup, NOW, 60, 25, 3.5), null);
+  // kein Bio-Preis bekannt => Hinweis ohne Prozent
+  assert.equal(nonBioHint({ point: conv, ev }, null, member, bioGroup, NOW, 60, 25, null).percent_cheaper, null);
+  // fehlende Menge ist kein reines Bio-Problem => kein Hinweis
+  const noQty = pt({ pack_ok: false, bio_status: "nein" });
+  assert.equal(nonBioHint({ point: noQty, ev: evaluatePoint(noQty, member, bioGroup, NOW) }, null, member, bioGroup, NOW, 60, 25, 4.98), null);
 });
