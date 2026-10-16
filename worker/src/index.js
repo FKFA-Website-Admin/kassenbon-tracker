@@ -2008,11 +2008,17 @@ export default {
         const prod = await env.DB.prepare(`SELECT id FROM products WHERE id = ?`).bind(productId).first();
         if (!prod) return err("Produkt nicht gefunden", 404);
 
+        // Wiederholte Sendungen derselben Eingabe (z. B. nach Verbindungsabbruch) nicht doppelt speichern.
+        const clientImportId = body.client_id ? `app-${String(body.client_id).slice(0, 64)}` : null;
+        if (clientImportId) {
+          const dup = await env.DB.prepare(`SELECT id, product_id FROM price_observations WHERE import_id = ?`).bind(clientImportId).first();
+          if (dup) return json({ id: dup.id, product_id: dup.product_id, store_id: storeId, duplicate: true }, 200);
+        }
         const observedAt = /^\d{4}-\d{2}-\d{2}$/.test(body.observed_at || "") ? body.observed_at : todayIso();
         const row = await env.DB.prepare(
           `INSERT INTO price_observations (store_id, product_id, alt_for_product_id, pack_qty, pack_unit, price_cents, bio_status,
-                                           observed_at, source, is_offer, offer_until, note)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
+                                           observed_at, source, is_offer, offer_until, note, import_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
         )
           .bind(
             storeId,
@@ -2026,7 +2032,8 @@ export default {
             body.source === "online_recherche" ? "online_recherche" : "manuell_im_markt",
             body.is_offer ? 1 : 0,
             body.is_offer && /^\d{4}-\d{2}-\d{2}$/.test(body.offer_until || "") ? body.offer_until : null,
-            body.note ? String(body.note).slice(0, 300) : null
+            body.note ? String(body.note).slice(0, 300) : null,
+            clientImportId
           )
           .first();
         return json({ id: row.id, product_id: productId, store_id: storeId, ...priceInfo(priceCents, qty, unit) }, 201);

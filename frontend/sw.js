@@ -1,4 +1,4 @@
-const CACHE = 'bon-reader-shell-v2';
+const CACHE = 'bon-reader-shell-v3';
 const SHELL = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-512-maskable.png', './icons/logo.svg'];
 
 self.addEventListener('install', (event) => {
@@ -28,13 +28,16 @@ self.addEventListener('fetch', (event) => {
   const isAppDocument = event.request.mode === 'navigate' || url.pathname.endsWith('/index.html');
   if (isAppDocument) {
     event.respondWith(
-      fetch(event.request)
-        .then((response) => {
+      // Schwaches Netz (z. B. im Markt): nach 4 Sekunden auf die zwischengespeicherte Version wechseln,
+      // statt ewig auf eine weiße Seite zu warten.
+      Promise.race([
+        fetch(event.request).then((response) => {
           const copy = response.clone();
           caches.open(CACHE).then((cache) => cache.put(event.request, copy));
           return response;
-        })
-        .catch(() => caches.match(event.request))
+        }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4000)),
+      ]).catch(() => caches.match(event.request).then((hit) => hit || fetch(event.request)))
     );
     return;
   }

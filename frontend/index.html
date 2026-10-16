@@ -372,6 +372,8 @@
   .menu-row:last-child { border-bottom: none; }
   .menu-row .sub { display: block; font-size: 13px; font-weight: 400; color: var(--text-secondary); margin-top: 2px; }
   #moreBack { align-items: center; gap: 4px; margin-bottom: 10px; cursor: pointer; }
+  #queueBadge { position: sticky; top: 0; z-index: 30; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px; background: var(--warning-wash); color: var(--warning); font-size: 14px; font-weight: 600; }
+  #queueBadge button { background: var(--warning); color: #fff; border: none; border-radius: 10px; min-height: 36px; padding: 0 14px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; flex-shrink: 0; }
   .item-row-pack { display: grid; grid-template-columns: auto 84px 92px 1fr; gap: 6px; margin-top: 8px; align-items: center; }
   .item-row-pack .pack-label { font-size: 12px; color: var(--text-secondary); }
   .item-row-pack input, .item-row-pack select { min-height: 44px; padding: 0 8px; font-size: 13px; background: var(--card); }
@@ -469,6 +471,7 @@
 </head>
 <body>
 
+<div id="queueBadge" style="display:none;"></div>
 <div id="offlineBanner">Du bist offline. Neue Bons können erst nach Verbindung erfasst werden.</div>
 
 <header><span class="app-title">Bon-Reader</span></header>
@@ -1076,7 +1079,14 @@ function renderQtyHint(n) {
 }
 
 async function apiGet(path) {
-  const r = await fetch(API + path);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20000); // schwaches Netz: nicht ewig warten
+  let r;
+  try {
+    r = await fetch(API + path, { signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
   return r.json();
 }
@@ -1093,6 +1103,133 @@ async function apiSend(method, path, body) {
 async function apiDelete(path) {
   const r = await fetch(API + path, { method: 'DELETE' });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+}
+
+// ---------- Offline-Warteschlange und Zwischenspeicher (Markt ohne Empfang) ----------
+// Eingaben, die ohne Verbindung nicht gesendet werden können, bleiben auf dem Gerät und werden
+// automatisch gesendet, sobald wieder Empfang da ist. Zuletzt geladene Listen (Mengen, Marktpreise)
+// stehen auch offline zur Verfügung.
+const QUEUE_KEY = 'bonreader.queue.v1';
+const QUEUE_FAILED_KEY = 'bonreader.queue.failed.v1';
+const GET_CACHE_PREFIX = 'bonreader.getcache.v1:';
+const SEND_TIMEOUT_MS = 12000;
+
+function lsGet(key, fallback) {
+  try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (_) { return fallback; }
+}
+function lsSet(key, val) {
+  try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch (_) { return false; }
+}
+const loadQueue = () => lsGet(QUEUE_KEY, []);
+function saveQueue(q) {
+  lsSet(QUEUE_KEY, q);
+  renderQueueBadge();
+}
+// Verbindungsprobleme (kein Netz, Zeitüberschreitung) → Eintrag zurückstellen; echte Serverfehler → melden.
+function isNetworkError(e) {
+  return e instanceof TypeError || e.name === 'AbortError' || !navigator.onLine;
+}
+async function rawSend(method, path, body) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), SEND_TIMEOUT_MS);
+  try {
+    const r = await fetch(API + path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+    return r.status === 204 ? null : await r.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+// Sendet sofort oder stellt den Eintrag in die Warteschlange. -> { queued: boolean, res }
+async function queueSend(item) {
+  item.id = item.id || Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+  try {
+    const res = await rawSend(item.method, item.path, item.body);
+    return { queued: false, res };
+  } catch (e) {
+    if (!isNetworkError(e)) throw e;
+    const q = loadQueue();
+    q.push(item);
+    saveQueue(q);
+    return { queued: true };
+  }
+}
+let flushing = false;
+async function flushQueue(manual) {
+  if (flushing) return;
+  let q = loadQueue();
+  if (!q.length) { if (manual) showToast('Nichts zu senden.', 'success'); return; }
+  if (!navigator.onLine && !manual) return;
+  flushing = true;
+  let sent = 0;
+  try {
+    for (const item of [...q]) {
+      try {
+        await rawSend(item.method, item.path, item.body);
+        sent++;
+        q = loadQueue().filter((x) => x.id !== item.id);
+        saveQueue(q);
+      } catch (e) {
+        if (isNetworkError(e)) break; // weiter warten
+        // Der Server hat den Eintrag abgelehnt: aus der Warteschlange nehmen und merken.
+        const failed = lsGet(QUEUE_FAILED_KEY, []);
+        failed.push({ label: item.label, error: String(e.message || e), at: new Date().toISOString() });
+        lsSet(QUEUE_FAILED_KEY, failed.slice(-20));
+        saveQueue(loadQueue().filter((x) => x.id !== item.id));
+      }
+    }
+  } finally {
+    flushing = false;
+  }
+  const left = loadQueue().length;
+  if (sent) showToast(`${sent} ${sent === 1 ? 'Eintrag' : 'Einträge'} gesendet.`, 'success');
+  else if (manual && left) showToast('Noch kein Empfang – die Einträge bleiben auf dem Gerät.', 'danger');
+  if (sent && typeof refreshQtyProgress === 'function') refreshQtyProgress();
+}
+function renderQueueBadge() {
+  const el = document.getElementById('queueBadge');
+  if (!el) return;
+  const n = loadQueue().length;
+  const failed = lsGet(QUEUE_FAILED_KEY, []);
+  if (!n && !failed.length) { el.style.display = 'none'; return; }
+  el.style.display = 'flex';
+  el.innerHTML = n
+    ? `<span>⏳ ${n} ${n === 1 ? 'Eintrag wartet' : 'Einträge warten'} auf Empfang</span><button type="button" id="btnQueueFlush">Jetzt senden</button>`
+    : `<span>⚠ ${failed.length} Eintrag vom Server abgelehnt: ${escHtml(failed[failed.length - 1].label || '')} – ${escHtml(failed[failed.length - 1].error)}</span><button type="button" id="btnQueueClear">OK</button>`;
+  const f = document.getElementById('btnQueueFlush');
+  if (f) f.addEventListener('click', () => flushQueue(true));
+  const c = document.getElementById('btnQueueClear');
+  if (c) c.addEventListener('click', () => { lsSet(QUEUE_FAILED_KEY, []); renderQueueBadge(); });
+}
+window.addEventListener('online', () => flushQueue());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') flushQueue(); });
+setInterval(() => { if (loadQueue().length) flushQueue(); }, 30000);
+
+// Listen (GET) mit Offline-Rückfall: letzter erfolgreicher Stand wird gemerkt.
+async function apiGetCached(path) {
+  try {
+    const data = await apiGet(path);
+    lsSet(GET_CACHE_PREFIX + path, { t: Date.now(), d: data });
+    return { data, cachedAt: null };
+  } catch (e) {
+    const c = lsGet(GET_CACHE_PREFIX + path, null);
+    if (c && isNetworkError(e)) return { data: c.d, cachedAt: c.t };
+    throw e;
+  }
+}
+function cachedNote(t) {
+  if (!t) return '';
+  const d = new Date(t);
+  return notice('info', `Offline-Stand von ${d.toLocaleDateString('de-DE')} ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} – Eingaben werden auf dem Gerät gespeichert und gesendet, sobald du wieder Empfang hast.`);
+}
+
+// Entwürfe: Jede Eingabe wird sofort lokal gemerkt und überlebt Neuladen und Verbindungsabbruch.
+const DRAFT_Q_KEY = 'bonreader.draft.q.v1';
+const DRAFT_P_KEY = 'bonreader.draft.p.v1';
+function setDraft(key, id, val) {
+  const all = lsGet(key, {});
+  if (val == null) delete all[id]; else all[id] = val;
+  lsSet(key, all);
 }
 
 // POST /api/receipts warns with 409 if a receipt already exists for the same store+date.
@@ -2513,12 +2650,13 @@ async function loadQuantities(quiet) {
   if (!quiet) listEl.innerHTML = SPINNER_HTML;
   try {
     const scope = document.getElementById('qtyScope').value;
-    const d = await apiGet('/api/quantities/open?scope=' + scope + '&limit=60');
+    const { data: d, cachedAt } = await apiGetCached('/api/quantities/open?scope=' + scope + '&limit=60');
     const pct = d.progress.total ? Math.round((d.progress.resolved / d.progress.total) * 100) : 0;
     document.getElementById('qtyProgress').innerHTML =
       `<p style="margin:12px 0 0;"><strong>${d.progress.resolved} von ${d.progress.total}</strong> aktiven Stammprodukten vergleichbar</p>` +
       `<div class="progress-bar"><div style="width:${pct}%"></div></div>`;
     renderQtyList(d);
+    if (cachedAt) listEl.insertAdjacentHTML('afterbegin', cachedNote(cachedAt));
   } catch (e) {
     listEl.innerHTML = notice('warning', friendlyError('load', e));
   }
@@ -2536,6 +2674,7 @@ function renderQtyList(d) {
     d.rows
       .map((r) => {
         const sug = r.suggestion;
+        const dr = lsGet(DRAFT_Q_KEY, {})[r.product_id];
         const sugTxt = sug
           ? `${sug.status === 'bestaetigt' ? 'Bestätigt' : 'Vorschlag'}: ${originLabel[sug.origin] || sug.origin}`
           : 'Kein Vorschlag – bitte die Packungsgröße vom Produkt ablesen';
@@ -2543,44 +2682,17 @@ function renderQtyList(d) {
           <div class="v2-row-title">${escHtml(r.name)} ${r.brand ? `<span class="badge badge-muted">${escHtml(r.brand)}</span>` : ''} ${bioBadgeHtml(r.bio_status, r.bio_suggestion)}</div>
           <div class="v2-row-meta">Zuletzt: „${escHtml(r.last_item_text || '')}“ · ${escHtml(r.last_store || '')} · ${fmtMoney(r.last_price)}${r.weighed ? ' (lose Ware)' : ''}<br>${r.purchases_12m}× in 12 Monaten gekauft · ${r.n_open} von ${r.n_items} Bons ohne bestätigte Menge</div>
           <div class="v2-inputs">
-            <input class="q-qty" type="number" step="any" min="0" inputmode="decimal" placeholder="Menge" value="${sug ? sug.qty : ''}">
-            <select class="q-unit">${packUnitOptionsHtml(sug ? sug.unit : '')}</select>
+            <input class="q-qty" type="number" step="any" min="0" inputmode="decimal" placeholder="Menge" value="${dr && dr.qty !== undefined ? dr.qty : sug ? sug.qty : ''}">
+            <select class="q-unit">${packUnitOptionsHtml(dr && dr.unit ? dr.unit : sug ? sug.unit : '')}</select>
           </div>
           <div class="pack-origin ${sug && sug.status === 'bestaetigt' ? '' : 'warn'}" style="margin-top:4px;">${sugTxt}</div>
-          <label class="v2-check"><input type="checkbox" class="q-remember" checked> für diese Variante merken (gilt auch für ältere Bons)</label>
+          <label class="v2-check"><input type="checkbox" class="q-remember" ${dr && dr.remember === false ? '' : 'checked'}> für diese Variante merken (gilt auch für ältere Bons)</label>
           <button type="button" class="secondary q-save" style="margin-top:8px;">Menge bestätigen</button>
         </div>`;
       })
       .join('') +
     (d.total_open > d.rows.length ? `<p class="muted" style="margin-top:12px;">${d.total_open - d.rows.length} weitere – erst die obigen erledigen.</p>` : '');
 }
-document.getElementById('qtyList').addEventListener('click', async (ev) => {
-  const btn = ev.target.closest('.q-save');
-  if (!btn) return;
-  const row = btn.closest('.v2-row');
-  const qty = parseFloat(row.querySelector('.q-qty').value);
-  const unit = row.querySelector('.q-unit').value;
-  if (!(qty > 0) || !unit) {
-    showToast('Bitte Menge und Einheit angeben.', 'danger');
-    return;
-  }
-  btn.disabled = true;
-  try {
-    const res = await apiSend('POST', '/api/quantities/confirm', {
-      product_id: parseInt(row.dataset.pid, 10),
-      item_id: row.dataset.iid ? parseInt(row.dataset.iid, 10) : null,
-      pack_qty: qty,
-      pack_unit: unit,
-      remember: row.querySelector('.q-remember').checked,
-    });
-    showToast(`${res.updated_items} ${res.updated_items === 1 ? 'Position' : 'Positionen'} aktualisiert${res.skipped_items ? `, ${res.skipped_items} blieben offen (Preis weicht stark ab)` : ''}.`, 'success');
-    loadQuantities(true);
-  } catch (e) {
-    showToast(friendlyError('save', e), 'danger');
-    btn.disabled = false;
-  }
-});
-
 // ----- Marktpreise erfassen -----
 let priceRowsCache = [];
 let priceStoresLoaded = false;
@@ -2591,7 +2703,8 @@ async function loadPriceView() {
   const listEl = document.getElementById('priceList');
   try {
     if (!priceStoresLoaded) {
-      const { stores } = await apiGet('/api/stores');
+      const { data: storesData } = await apiGetCached('/api/stores');
+      const stores = storesData.stores;
       const sorted = [...stores].sort(
         (a, b) => Number(b.category === 'Supermarkt') - Number(a.category === 'Supermarkt') || (b.receipt_count || 0) - (a.receipt_count || 0)
       );
@@ -2602,9 +2715,10 @@ async function loadPriceView() {
       priceStoresLoaded = true;
     }
     listEl.innerHTML = SPINNER_HTML;
-    const d = await apiGet('/api/prices/market-list?store_id=' + sel.value);
+    const { data: d, cachedAt } = await apiGetCached('/api/prices/market-list?store_id=' + sel.value);
     priceRowsCache = d.rows;
     renderPriceList();
+    if (cachedAt) listEl.insertAdjacentHTML('afterbegin', cachedNote(cachedAt));
   } catch (e) {
     listEl.innerHTML = notice('warning', friendlyError('load', e));
   }
@@ -2668,7 +2782,75 @@ function renderPriceList() {
       </div>`;
     })
     .join('');
+  autoOpenPriceDrafts();
 }
+
+// ----- Preis-Formulare (mit Entwürfen und Offline-Warteschlange) -----
+const newClientId = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2));
+const priceKey = (pid) => document.getElementById('priceStore').value + ':' + pid;
+
+function priceFormHtml(r, d) {
+  const c = r.current;
+  const pq = d ? d.qty : c && c.pack_qty ? c.pack_qty : r.default_pack ? r.default_pack.qty : '';
+  const pu = d ? d.unit : c && c.pack_unit ? c.pack_unit : r.default_pack ? r.default_pack.unit : '';
+  const bio = d ? d.bio : (c && c.bio_status) || r.bio_status || (r.bio_suggestion === 'ja' ? 'ja' : 'ungeklaert');
+  return `
+      <div class="v2-inputs price">
+        <input class="p-qty" type="number" step="any" min="0" inputmode="decimal" placeholder="Menge" value="${pq ?? ''}">
+        <select class="p-unit">${packUnitOptionsHtml(pu)}</select>
+        <input class="p-price" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Preis €" value="${d ? d.price : ''}">
+      </div>
+      <div class="v2-inputs" style="grid-template-columns: 1fr 1fr; align-items:center;">
+        <select class="p-bio">
+          <option value="ungeklaert" ${bio === 'ungeklaert' ? 'selected' : ''}>Bio: ungeklärt</option>
+          <option value="ja" ${bio === 'ja' ? 'selected' : ''}>Bio: ja</option>
+          <option value="nein" ${bio === 'nein' ? 'selected' : ''}>Bio: nein</option>
+        </select>
+        <label class="v2-check" style="margin:0;"><input type="checkbox" class="p-offer" ${d && d.offer ? 'checked' : ''}> Angebot</label>
+      </div>
+      <div class="p-offer-wrap" style="display:${d && d.offer ? 'block' : 'none'}; margin-top:6px;"><input class="p-offer-until" type="date" value="${d ? d.until || '' : ''}" style="width:100%; min-height:44px; box-sizing:border-box;" aria-label="Angebot gültig bis"><span class="muted" style="font-size:12px;">Gültig bis (optional)</span></div>
+      <input class="p-alt" placeholder="Andere Marke / Eigenmarke (optional)" value="${escHtml(d ? d.alt || '' : '')}" style="margin-top:8px; width:100%; box-sizing:border-box;">
+      <input class="p-note" placeholder="Bemerkung (optional)" value="${escHtml(d ? d.note || '' : '')}" style="margin-top:8px; width:100%; box-sizing:border-box;">
+      <button type="button" class="primary p-save" style="margin-top:10px;">Preis speichern</button>`;
+}
+function readPriceForm(form) {
+  return {
+    qty: form.querySelector('.p-qty').value,
+    unit: form.querySelector('.p-unit').value,
+    price: form.querySelector('.p-price').value,
+    bio: form.querySelector('.p-bio').value,
+    offer: form.querySelector('.p-offer').checked,
+    until: form.querySelector('.p-offer-until').value,
+    alt: form.querySelector('.p-alt').value,
+    note: form.querySelector('.p-note').value,
+  };
+}
+function openPriceForm(row) {
+  const form = row.querySelector('.p-form');
+  if (form.innerHTML) return;
+  const r = priceRowsCache.find((x) => String(x.product_id) === row.dataset.pid);
+  const d = lsGet(DRAFT_P_KEY, {})[priceKey(row.dataset.pid)];
+  form.innerHTML = priceFormHtml(r, d);
+  row.querySelector('.p-open').textContent = 'Schließen';
+  form.querySelector('.p-offer').addEventListener('change', (e) => {
+    form.querySelector('.p-offer-wrap').style.display = e.target.checked ? 'block' : 'none';
+  });
+}
+function autoOpenPriceDrafts() {
+  const drafts = lsGet(DRAFT_P_KEY, {});
+  document.querySelectorAll('#priceList .v2-row[data-pid]').forEach((row) => {
+    if (drafts[priceKey(row.dataset.pid)]) openPriceForm(row);
+  });
+}
+// Jede Eingabe sofort als Entwurf sichern.
+['input', 'change'].forEach((evt) =>
+  document.getElementById('priceList').addEventListener(evt, (ev) => {
+    const form = ev.target.closest('.p-form');
+    if (!form) return;
+    const row = form.closest('.v2-row');
+    setDraft(DRAFT_P_KEY, priceKey(row.dataset.pid), readPriceForm(form));
+  })
+);
 
 document.getElementById('priceList').addEventListener('click', async (ev) => {
   const open = ev.target.closest('.p-open');
@@ -2680,33 +2862,7 @@ document.getElementById('priceList').addEventListener('click', async (ev) => {
       open.textContent = 'Preis erfassen';
       return;
     }
-    const r = priceRowsCache.find((x) => String(x.product_id) === row.dataset.pid);
-    const c = r.current;
-    const pq = c && c.pack_qty ? c.pack_qty : r.default_pack ? r.default_pack.qty : '';
-    const pu = c && c.pack_unit ? c.pack_unit : r.default_pack ? r.default_pack.unit : '';
-    const bio = (c && c.bio_status) || r.bio_status || (r.bio_suggestion === 'ja' ? 'ja' : 'ungeklaert');
-    form.innerHTML = `
-      <div class="v2-inputs price">
-        <input class="p-qty" type="number" step="any" min="0" inputmode="decimal" placeholder="Menge" value="${pq}">
-        <select class="p-unit">${packUnitOptionsHtml(pu)}</select>
-        <input class="p-price" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Preis €">
-      </div>
-      <div class="v2-inputs" style="grid-template-columns: 1fr 1fr; align-items:center;">
-        <select class="p-bio">
-          <option value="ungeklaert" ${bio === 'ungeklaert' ? 'selected' : ''}>Bio: ungeklärt</option>
-          <option value="ja" ${bio === 'ja' ? 'selected' : ''}>Bio: ja</option>
-          <option value="nein" ${bio === 'nein' ? 'selected' : ''}>Bio: nein</option>
-        </select>
-        <label class="v2-check" style="margin:0;"><input type="checkbox" class="p-offer"> Angebot</label>
-      </div>
-      <div class="p-offer-wrap" style="display:none; margin-top:6px;"><input class="p-offer-until" type="date" style="width:100%; min-height:44px; box-sizing:border-box;" aria-label="Angebot gültig bis"><span class="muted" style="font-size:12px;">Gültig bis (optional)</span></div>
-      <input class="p-alt" placeholder="Andere Marke / Eigenmarke (optional)" style="margin-top:8px; width:100%; box-sizing:border-box;">
-      <input class="p-note" placeholder="Bemerkung (optional)" style="margin-top:8px; width:100%; box-sizing:border-box;">
-      <button type="button" class="primary p-save" style="margin-top:10px;">Preis speichern</button>`;
-    form.querySelector('.p-offer').addEventListener('change', (e) => {
-      form.querySelector('.p-offer-wrap').style.display = e.target.checked ? 'block' : 'none';
-    });
-    open.textContent = 'Schließen';
+    openPriceForm(row);
     form.querySelector('.p-price').focus();
     return;
   }
@@ -2714,35 +2870,97 @@ document.getElementById('priceList').addEventListener('click', async (ev) => {
   if (!save) return;
   const row = save.closest('.v2-row');
   const form = row.querySelector('.p-form');
-  const qty = parseFloat(form.querySelector('.p-qty').value);
-  const unit = form.querySelector('.p-unit').value;
-  const price = parseFloat(form.querySelector('.p-price').value);
-  if (!(qty > 0) || !unit || !(price > 0)) {
+  const d = readPriceForm(form);
+  const qty = parseFloat(d.qty);
+  const price = parseFloat(d.price);
+  if (!(qty > 0) || !d.unit || !(price > 0)) {
     showToast('Bitte Menge, Einheit und Preis angeben.', 'danger');
     return;
   }
-  const alt = form.querySelector('.p-alt').value.trim();
-  const offer = form.querySelector('.p-offer').checked;
+  const alt = d.alt.trim();
+  const productName = row.querySelector('.v2-row-title').firstChild.textContent.trim();
+  const storeSel = document.getElementById('priceStore');
+  const storeName = storeSel.options[storeSel.selectedIndex] ? storeSel.options[storeSel.selectedIndex].text.split(' · ')[0] : 'Markt';
+  const body = {
+    store_id: parseInt(storeSel.value, 10),
+    ...(alt ? { name: alt, alt_for_product_id: parseInt(row.dataset.pid, 10) } : { product_id: parseInt(row.dataset.pid, 10) }),
+    pack_qty: qty,
+    pack_unit: d.unit,
+    price,
+    bio_status: d.bio,
+    is_offer: d.offer,
+    offer_until: d.offer ? d.until || null : null,
+    note: d.note.trim() || null,
+    client_id: newClientId(), // verhindert Doppelt-Eintrag, falls die Antwort verloren geht
+  };
   save.disabled = true;
   try {
-    await apiSend('POST', '/api/prices', {
-      store_id: parseInt(document.getElementById('priceStore').value, 10),
-      ...(alt ? { name: alt, alt_for_product_id: parseInt(row.dataset.pid, 10) } : { product_id: parseInt(row.dataset.pid, 10) }),
-      pack_qty: qty,
-      pack_unit: unit,
-      price,
-      bio_status: form.querySelector('.p-bio').value,
-      is_offer: offer,
-      offer_until: offer ? form.querySelector('.p-offer-until').value || null : null,
-      note: form.querySelector('.p-note').value.trim() || null,
-    });
-    showToast('Preis gespeichert.', 'success');
-    const scrollY = window.scrollY;
-    await loadPriceView();
-    window.scrollTo(0, scrollY);
+    const out = await queueSend({ method: 'POST', path: '/api/prices', body, label: `${alt || productName} bei ${storeName}: ${fmtMoney(price)}` });
+    setDraft(DRAFT_P_KEY, priceKey(row.dataset.pid), null);
+    row.querySelector('.v2-row-meta').innerHTML = out.queued
+      ? `⏳ <strong>${fmtMoney(price)}</strong> / ${fmtPackTxt(qty, d.unit)}${alt ? ` (${escHtml(alt)})` : ''} – auf dem Gerät gespeichert, wird gesendet, sobald Empfang da ist`
+      : `✓ <strong>${fmtMoney(price)}</strong> / ${fmtPackTxt(qty, d.unit)}${alt ? ` (${escHtml(alt)})` : ''} gespeichert`;
+    form.innerHTML = '';
+    row.querySelector('.p-open').textContent = 'Preis erfassen';
+    showToast(out.queued ? 'Auf dem Gerät gespeichert – wird bei Empfang gesendet.' : 'Preis gespeichert.', 'success');
   } catch (e) {
     showToast(friendlyError('save', e), 'danger');
     save.disabled = false;
+  }
+});
+
+// ----- Mengen: Entwürfe und Speichern ohne Neuladen der Liste -----
+async function refreshQtyProgress() {
+  try {
+    const d = await apiGet('/api/quantities/open?scope=active&limit=1');
+    const pct = d.progress.total ? Math.round((d.progress.resolved / d.progress.total) * 100) : 0;
+    document.getElementById('qtyProgress').innerHTML =
+      `<p style="margin:12px 0 0;"><strong>${d.progress.resolved} von ${d.progress.total}</strong> aktiven Stammprodukten vergleichbar</p>` +
+      `<div class="progress-bar"><div style="width:${pct}%"></div></div>`;
+  } catch (_) { /* offline: Fortschritt bleibt, wie er ist */ }
+}
+['input', 'change'].forEach((evt) =>
+  document.getElementById('qtyList').addEventListener(evt, (ev) => {
+    const row = ev.target.closest('.v2-row[data-pid]');
+    if (!row || !row.querySelector('.q-qty')) return;
+    setDraft(DRAFT_Q_KEY, row.dataset.pid, { qty: row.querySelector('.q-qty').value, unit: row.querySelector('.q-unit').value, remember: row.querySelector('.q-remember').checked });
+  })
+);
+document.getElementById('qtyList').addEventListener('click', async (ev) => {
+  const btn = ev.target.closest('.q-save');
+  if (!btn) return;
+  const row = btn.closest('.v2-row');
+  const qty = parseFloat(row.querySelector('.q-qty').value);
+  const unit = row.querySelector('.q-unit').value;
+  if (!(qty > 0) || !unit) {
+    showToast('Bitte Menge und Einheit angeben.', 'danger');
+    return;
+  }
+  const name = row.querySelector('.v2-row-title').firstChild.textContent.trim();
+  btn.disabled = true;
+  try {
+    const out = await queueSend({
+      method: 'POST',
+      path: '/api/quantities/confirm',
+      label: `Menge ${name}: ${fmtPackTxt(qty, unit)}`,
+      body: {
+        product_id: parseInt(row.dataset.pid, 10),
+        item_id: row.dataset.iid ? parseInt(row.dataset.iid, 10) : null,
+        pack_qty: qty,
+        pack_unit: unit,
+        remember: row.querySelector('.q-remember').checked,
+      },
+    });
+    setDraft(DRAFT_Q_KEY, row.dataset.pid, null);
+    // Nur diese Zeile wird ersetzt – alle anderen Eingaben bleiben unangetastet.
+    row.innerHTML = `<div class="v2-row-title">${escHtml(name)}</div><div class="v2-row-meta">${out.queued
+      ? `⏳ ${fmtPackTxt(qty, unit)} – auf dem Gerät gespeichert, wird gesendet, sobald Empfang da ist`
+      : `✓ ${fmtPackTxt(qty, unit)} gespeichert (${out.res.updated_items} ${out.res.updated_items === 1 ? 'Position' : 'Positionen'}${out.res.skipped_items ? `, ${out.res.skipped_items} blieben offen (Preis weicht stark ab)` : ''})`}</div>`;
+    if (!out.queued) refreshQtyProgress();
+    showToast(out.queued ? 'Auf dem Gerät gespeichert – wird bei Empfang gesendet.' : 'Menge gespeichert.', 'success');
+  } catch (e) {
+    showToast(friendlyError('save', e), 'danger');
+    btn.disabled = false;
   }
 });
 
@@ -3399,6 +3617,8 @@ document.getElementById('btnMoreSettings').addEventListener('click', () => {
   setTimeout(() => { const d = document.querySelector('#marketBody details'); if (d) d.open = true; }, 1800);
 });
 activateTab('tab-capture');  // Startseite: Bon erfassen
+renderQueueBadge();
+setTimeout(() => flushQueue(), 1500);
 
 // ---------- PWA service worker (app-shell caching) ----------
 if ('serviceWorker' in navigator) {

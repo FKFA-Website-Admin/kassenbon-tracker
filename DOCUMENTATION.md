@@ -365,6 +365,24 @@ als Alternative zugeordnet. Neue Preise werden als Verlauf **angehängt**, alte 
 überschrieben. „Alle Marktpreise als CSV laden" exportiert Bon- und Marktpreise mit
 Grundpreis, Bio, Quelle und Datum für Excel.
 
+### Preise und Mengen im Markt ohne Empfang
+
+Im Markt gibt es oft kein Netz. Mengen und Marktpreise lassen sich deshalb **ohne Verbindung**
+eingeben:
+
+- **Eingaben gehen nicht verloren:** Alles, was du tippst, wird sofort als Entwurf auf dem Gerät
+  gesichert – auch wenn du die App schließt oder neu öffnest. Beim Speichern einer Zeile bleiben
+  alle anderen Zeilen und Eingaben unverändert stehen.
+- **Speichern ohne Empfang:** Ist keine Verbindung da, landet der Eintrag in einer Warteschlange
+  auf dem Gerät („⏳ auf dem Gerät gespeichert, wird gesendet, sobald Empfang da ist"). Oben erscheint
+  ein Hinweis mit der Anzahl wartender Einträge und dem Knopf „Jetzt senden".
+- **Automatisch senden:** Sobald wieder Empfang da ist (oder du die App öffnest), werden die Einträge
+  nacheinander gesendet. Ein Eintrag wird nie doppelt gespeichert. Lehnt der Server einen Eintrag ab,
+  erscheint ein Hinweis mit Grund.
+- **Listen offline:** Die zuletzt geladene Mengen- und Preisliste ist auch ohne Verbindung da
+  („Offline-Stand von …"). **Tipp:** Öffne die Liste des Marktes einmal mit Empfang, bevor du losgehst.
+- Nicht offline möglich: Bons fotografieren und auslesen (braucht den Server) sowie Auswertungen.
+
 ### Produkte-Tab: Vergleich (Vergleichsgruppen)
 
 **Ziel**: Preise verschiedener Varianten fair vergleichen — nach Grundpreis (€/kg, €/l,
@@ -1186,6 +1204,12 @@ neue App-Funktion und ohne `receipts` oder `items` anzufassen. Regeln und Ergebn
   erscheint nur als Hinweis.
 
 ## Bekannte Betriebseigenheiten
+
+- **Offline-Verhalten der App:** Der Service Worker liefert die App-Seite bei schlechtem Netz nach 4 Sekunden
+  aus dem Zwischenspeicher. Mengen und Preise nutzen eine Warteschlange und Entwürfe im `localStorage`
+  (Schlüssel `bonreader.queue.v1`, `bonreader.draft.q.v1`, `bonreader.draft.p.v1`) sowie einen Listen-Cache
+  (`bonreader.getcache.v1:*`). `POST /api/prices` ist über `client_id` idempotent (`import_id` = `app-…`);
+  `POST /api/quantities/confirm` ist von Natur aus wiederholbar.
 
 - **Kurze Verzögerung nach Deploy**: Ein Testaufruf direkt nach `wrangler deploy`
   kann vereinzelt noch „Not found" liefern, bis alle Edge-Standorte aktualisiert
