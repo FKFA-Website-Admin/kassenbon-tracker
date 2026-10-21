@@ -532,6 +532,16 @@
       <div id="parseStatus" class="status" style="display:none;"></div>
     </div>
 
+    <div class="card" id="digitalCard">
+      <h3>Digitaler Bon</h3>
+      <p class="card-hint">Bei manchen Läden gibt es den Bon per QR-Code. Füge den Link ein – oder lade den Bon als PDF oder Screenshot hoch.</p>
+      <input id="invoiceUrl" type="url" inputmode="url" placeholder="Link einfügen (https://…)" autocomplete="off">
+      <button type="button" class="primary" id="btnInvoiceLink" style="margin-top:10px;">Link auslesen</button>
+      <input type="file" accept="image/*,application/pdf" id="fileUploadInput" class="file-input-hidden">
+      <label for="fileUploadInput" class="secondary" style="margin-top:10px;">PDF oder Screenshot wählen</label>
+      <div id="digitalStatus" class="status" style="display:none;"></div>
+    </div>
+
     <form id="reviewForm" class="card" style="display:none;">
       <h3>Bon prüfen &amp; bestätigen</h3>
       <p class="card-hint">Automatisch erkannte Werte – bitte kurz prüfen und bei Bedarf korrigieren.</p>
@@ -1376,6 +1386,61 @@ btnParse.addEventListener('click', async () => {
   }
 });
 
+// ---------- Digitaler Bon: Link (QR-Code), PDF oder Screenshot ----------
+const digitalStatus = document.getElementById('digitalStatus');
+function fillReview(extraction) {
+  parseStatus.style.display = 'none';
+  reviewForm.style.display = 'block';
+  previewWrap.style.display = 'none';
+  reviewForm.store_name.value = extraction.store_name || '';
+  reviewForm.store_address.value = extraction.store_address || '';
+  reviewForm.store_category.value = extraction.store_category || '';
+  reviewForm.purchase_date.value = extraction.purchase_date || '';
+  reviewForm.currency.value = extraction.currency || 'EUR';
+  reviewForm.receipt_total.value = extraction.receipt_total ?? '';
+  itemsEditor.innerHTML = '';
+  (extraction.items || []).forEach(addItemRow);
+  if (!extraction.items || !extraction.items.length) addItemRow();
+  reviewForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+async function runDigital(request) {
+  digitalStatus.style.display = 'block';
+  digitalStatus.innerHTML = '<span class="spinner"></span>Bon wird gelesen …';
+  renderPriceAlerts(null);
+  renderQtyHint(0);
+  try {
+    const { extraction } = await request;
+    currentImage = null;
+    digitalStatus.style.display = 'none';
+    fillReview(extraction);
+  } catch (e) {
+    const net = /Failed to fetch|NetworkError|Load failed|aborted/i.test(String(e.message));
+    digitalStatus.innerHTML = notice('warning', net ? friendlyError('parse', e) : String(e.message || friendlyError('parse', e)));
+  }
+}
+document.getElementById('btnInvoiceLink').addEventListener('click', () => {
+  const url = document.getElementById('invoiceUrl').value.trim();
+  if (!url) { showToast('Bitte den Link einfügen.', 'danger'); return; }
+  runDigital(apiSend('POST', '/api/receipts/parse-link', { url }));
+});
+document.getElementById('fileUploadInput').addEventListener('change', async (ev) => {
+  const file = ev.target.files[0];
+  ev.target.value = '';
+  if (!file) return;
+  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+    if (file.size > 3000000) { digitalStatus.style.display = 'block'; digitalStatus.innerHTML = notice('warning', 'Die PDF-Datei ist zu groß (max. 3 MB).'); return; }
+    const b64 = await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(String(reader.result).split(',')[1]);
+      reader.readAsDataURL(file);
+    });
+    runDigital(apiSend('POST', '/api/receipts/parse-pdf', { pdf_base64: b64 }));
+  } else {
+    const c = await compressImage(file);
+    runDigital(apiSend('POST', '/api/receipts/parse', { image_base64: c.base64, media_type: c.mediaType }));
+  }
+});
+
 reviewForm.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const submitBtn = reviewForm.querySelector('button[type="submit"]');
@@ -1403,8 +1468,8 @@ reviewForm.addEventListener('submit', async (ev) => {
       currency: reviewForm.currency.value || 'EUR',
       receipt_total: reviewForm.receipt_total.value ? parseFloat(reviewForm.receipt_total.value) : null,
       items,
-      image_base64: currentImage.base64,
-      media_type: currentImage.mediaType,
+      image_base64: currentImage ? currentImage.base64 : undefined,
+      media_type: currentImage ? currentImage.mediaType : undefined,
     });
     reviewForm.style.display = 'none';
     reviewForm.reset();

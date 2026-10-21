@@ -119,6 +119,21 @@ zuerst. Der Vergleich nutzt ausschließlich deine eigenen, bereits erfassten Bon
 es ist kein allgemeiner Marktpreisvergleich. Mit „Ausblenden" schließt du die Karte;
 sie verschwindet auch, sobald du das nächste Foto aufnimmst.
 
+## Digitaler Bon (QR-Code-Link, PDF, Screenshot)
+
+Manche Läden bieten den Bon per QR-Code an. Im Tab „Erfassen" gibt es dafür die Karte **Digitaler Bon**:
+
+- **Link einfügen:** Den Link aus dem QR-Code (z. B. `https://live-backend.vectron.cloud/consumer-api/v2/digital-invoice/…`)
+  in das Feld einfügen und „Link auslesen" tippen. Die App holt den Bon selbst ab und füllt das normale
+  Prüfformular (Markt, Datum, Positionen, Summe, Kategorien) – danach wie gewohnt prüfen und speichern.
+- **PDF oder Screenshot:** Mit „PDF oder Screenshot wählen" eine Datei aus Fotos/Dateien hochladen. PDFs mit
+  Textebene (so wie digitale Bons sie liefern) werden direkt als Text gelesen; Screenshots laufen wie ein Foto
+  durch die Bilderkennung.
+- **Unterstützt:** bisher Links von Vectron-Kassensystemen (`live-backend.vectron.cloud`). Bei anderen Anbietern
+  weist die App darauf hin; dann den Bon als PDF oder Screenshot hochladen. Weitere Anbieter lassen sich ergänzen.
+- **Datenschutz:** Weder der Link noch das PDF werden gespeichert – nur das, was du im Formular bestätigst.
+  Ein gescanntes PDF ohne Textebene kann nicht gelesen werden; dafür den Screenshot-Weg nutzen.
+
 ## Bons ansehen, bearbeiten, löschen
 
 Unter **Mehr → Bons & Historie** siehst du alle erfassten Kassenbons. Über „Sortieren nach" legst du die
@@ -870,6 +885,14 @@ Auswahl und die Mengen der Einkaufsliste liegen seit V2 in der Tabelle `plan_ite
 (`product_id`, `qty`, `checked`); `localStorage` (`bonreader.plan.v1`) dient nur noch als
 Offline-Zwischenspeicher und zur einmaligen Übernahme der bisherigen Auswahl.
 
+### Digitale Bons (Link/PDF)
+
+**Digitale Bons** (Link/PDF) umgehen die Bilderkennung: `worker/src/pdftext.js` liest den Text direkt aus dem
+PDF (Textoperatoren, WinAnsi-Zeichen wie €, ä, ü; ggf. Flate-komprimiert), das Textmodell ordnet ihn denselben
+Feldern zu wie beim Foto (`extractReceiptFromText`), danach laufen Klassifizierung und Packungsvorschlag gemeinsam
+(`enrichExtraction`). Links werden nur für Anbieter aus einer festen Liste abgerufen (`INVOICE_PROVIDERS`; Schutz
+davor, dass der Worker beliebige Adressen aufruft), ohne Weiterleitungen.
+
 ### Foto-Lebenszyklus
 
 Bewusste Entscheidung: Fotos werden **niemals nach R2 hochgeladen**. Sie existieren
@@ -904,6 +927,8 @@ guten Namen nicht auf „esn designer bar" zurückstufen.
 | Methode | Pfad | Zweck |
 |---|---|---|
 | POST | `/api/receipts/parse` | Foto auslesen und klassifizieren (speichert nichts) |
+| POST | `/api/receipts/parse-link` | Digitaler Bon per Link (nur bekannte Anbieter, https, kein Redirect); liest den Text des PDFs und ordnet ihn dem Formular zu (speichert nichts) |
+| POST | `/api/receipts/parse-pdf` | Digitaler Bon als PDF mit Textebene (max. ca. 3 MB) |
 | POST | `/api/receipts` | Bon speichern; Antwort enthält `price_alerts`; 409 bei möglichem Duplikat |
 | GET | `/api/receipts` | Bon-Liste; `sort` = `created_desc` (Standard), `date_desc`, `date_asc`, `amount_desc`, `amount_asc`, `items_desc`, `items_asc`; zusätzlich `from`, `to`, `store_id`, `limit`, `offset` |
 | GET / PUT / DELETE | `/api/receipts/:id` | Bon lesen, ändern, löschen |

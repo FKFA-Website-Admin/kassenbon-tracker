@@ -1,6 +1,7 @@
 import { PACK_UNITS, normalizeUnit, parsePackFromName, weighedPack, basePrice, toBase, bioSuggestion, isStale, median as medianOf } from "./pack.js";
 import { APPROVALS, APPROVED, BASE_UNITS, evaluatePoint, bestValid, effectiveBio, nonBioHint } from "./compare.js";
 import { optimize } from "./optimize.js";
+import { pdfToText, parseInvoiceUrl } from "./pdftext.js";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -15,8 +16,8 @@ function json(data, status = 200) {
   });
 }
 
-function err(message, status = 400) {
-  return json({ error: message }, status);
+function err(message, status = 400, detail) {
+  return json(detail ? { error: message, detail } : { error: message }, status);
 }
 
 // Tolerant on purpose: ignores punctuation/dash/ß-vs-ss differences so that OCR spelling
@@ -161,6 +162,66 @@ async function extractReceipt(env, imageBase64, mediaType) {
   (extraction.items || []).forEach((it) => {
     it.item_type = ITEM_TYPES.includes(it.item_type) ? it.item_type : "product";
   });
+  return extraction;
+}
+
+// Digitaler Bon (QR-Link/PDF): Der Text liegt bereits vor, das Modell ordnet ihn nur noch den Feldern zu.
+const TEXT_EXTRACTION_PROMPT =
+  "Below is the plain text of a German digital receipt (monospace layout, about 80 columns). " +
+  "Extract the store name, address, purchase date (YYYY-MM-DD), currency, receipt total, and line items. " +
+  "Numbers use a decimal comma (3,43 = 3.43). In this layout one item can be spread over several lines — " +
+  "for example a quantity line (\"4 x\"), a unit price line (\"0,52 EUR\"), the item name, and the line total " +
+  "at the right edge — assemble them into ONE item with quantity, unit_price and total_price. An item with no " +
+  "quantity line has quantity 1 and unit_price equal to total_price. " +
+  "Ignore net/VAT lines (Nettoumsatz, Umsatz 7% Netto, MwSt), payment lines (EC-Karte, VISA, Bar), signature and " +
+  "technical lines (Seq.-Nr., S/N, Transaktion, Signaturzähler, TSE data), and thank-you text — they are not items. " +
+  "The receipt total is the line labelled Total/Summe/Gesamt. Keep every field strictly separate: store_name is ONLY " +
+  "the business name; street and city go in store_address. " +
+  `Classify each item's item_type as exactly one of: ${JSON.stringify(ITEM_TYPES.slice(0, 7))} (most are 'product'). ` +
+  `Example of correctly-structured output (yours will have different values): ${EXTRACTION_EXAMPLE}\n\n` +
+  "Respond with ONLY the JSON object — no prose before or after it.";
+
+async function extractReceiptFromText(env, text) {
+  let result;
+  try {
+    result = await env.AI.run(VISION_MODEL, {
+      messages: [{ role: "user", content: `${TEXT_EXTRACTION_PROMPT}\n\nRECEIPT TEXT:\n${text.slice(0, 12000)}` }],
+      max_tokens: 4000,
+    });
+  } catch (e) {
+    throw new Error(`Workers AI error: ${e.message || e}`);
+  }
+  const extraction = parseJsonFromModelText(result?.response);
+  if (!extraction || typeof extraction !== "object") throw new Error("Der Bon konnte nicht gelesen werden.");
+  if (!extraction.purchase_date) extraction.purchase_date = new Date().toISOString().slice(0, 10);
+  (extraction.items || []).forEach((it) => {
+    it.item_type = ITEM_TYPES.includes(it.item_type) ? it.item_type : "product";
+  });
+  return extraction;
+}
+
+// Kategorien, Produktnamen, Marken und Packungsvorschläge ergänzen (gilt für Foto, Link und PDF).
+async function enrichExtraction(env, extraction) {
+  const itemNames = (extraction.items || []).map((it) => it.name);
+  const categories = await classifyCategories(env, extraction.store_name, extraction.store_address, itemNames);
+  extraction.store_category = categories.store_category;
+  extraction.chain_name = categories.chain_name;
+  (extraction.items || []).forEach((it, i) => {
+    it.category = categories.item_categories[i] || "";
+    it.canonical_name = categories.item_canonical_names[i] || it.name;
+    it.brand = categories.item_brands[i] || "";
+  });
+  // Packungsmenge je Position vorschlagen (nie geraten, siehe suggestPack).
+  for (const it of extraction.items || []) {
+    const type = correctItemType(it.name, it.total_price, it.item_type);
+    if (type !== "product") continue;
+    const prod = await env.DB.prepare(`SELECT id FROM products WHERE normalized_name = ?`).bind(normalize(it.name)).first();
+    const pack = await suggestPack(env, it.name, it.quantity, prod ? prod.id : null);
+    it.pack_qty = pack.qty;
+    it.pack_unit = pack.unit;
+    it.pack_source = pack.source;
+    it.pack_status = pack.status;
+  }
   return extraction;
 }
 
@@ -1200,30 +1261,45 @@ export default {
       if (method === "POST" && path === "/api/receipts/parse") {
         const body = await request.json();
         if (!body.image_base64) return err("image_base64 required", 400);
-        const extraction = await extractReceipt(env, body.image_base64, body.media_type || "image/jpeg");
-
-        const itemNames = (extraction.items || []).map((it) => it.name);
-        const categories = await classifyCategories(env, extraction.store_name, extraction.store_address, itemNames);
-        extraction.store_category = categories.store_category;
-        extraction.chain_name = categories.chain_name;
-        (extraction.items || []).forEach((it, i) => {
-          it.category = categories.item_categories[i] || "";
-          it.canonical_name = categories.item_canonical_names[i] || it.name;
-          it.brand = categories.item_brands[i] || "";
-        });
-        // Packungsmenge je Position vorschlagen (nie geraten, siehe suggestPack).
-        for (const it of extraction.items || []) {
-          const type = correctItemType(it.name, it.total_price, it.item_type);
-          if (type !== "product") continue;
-          const prod = await env.DB.prepare(`SELECT id FROM products WHERE normalized_name = ?`).bind(normalize(it.name)).first();
-          const pack = await suggestPack(env, it.name, it.quantity, prod ? prod.id : null);
-          it.pack_qty = pack.qty;
-          it.pack_unit = pack.unit;
-          it.pack_source = pack.source;
-          it.pack_status = pack.status;
-        }
+        const extraction = await enrichExtraction(env, await extractReceipt(env, body.image_base64, body.media_type || "image/jpeg"));
 
         return json({ extraction });
+      }
+
+      // POST /api/receipts/parse-link — digitaler Bon per QR-Code-Link (nur bekannte Anbieter).
+      // Weder Link noch PDF werden gespeichert; es zählt nur der gelesene Inhalt.
+      if (method === "POST" && path === "/api/receipts/parse-link") {
+        const body = await request.json();
+        const parsed = parseInvoiceUrl(body.url);
+        if (parsed.error) return err(parsed.error, 400);
+        let res;
+        try {
+          res = await fetch(parsed.url, { headers: { Accept: "application/pdf" }, redirect: "manual", signal: AbortSignal.timeout(15000) });
+        } catch (e) {
+          console.log("parse-link fetch failed:", e && e.message);
+          return err("Der Bon konnte nicht abgerufen werden (Anbieter nicht erreichbar).", 502, String(e && e.message));
+        }
+        if (res.status >= 300 && res.status < 400) return err("Der Anbieter leitet auf eine andere Adresse um – das wird aus Sicherheitsgründen nicht verfolgt.", 502);
+        if (!res.ok) return err(res.status === 404 ? "Zu diesem Link gibt es keinen Bon (mehr)." : `Der Anbieter hat den Bon abgelehnt (${res.status}).`, 502);
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        if (bytes.length > 3_000_000) return err("Die Datei ist zu groß.", 413);
+        const text = await pdfToText(bytes);
+        if (text.replace(/\s/g, "").length < 20) return err("Im Bon wurde kein lesbarer Text gefunden. Speichere ihn als Screenshot und lade den hoch.", 422);
+        const extraction = await enrichExtraction(env, await extractReceiptFromText(env, text));
+        return json({ extraction, source: parsed.provider });
+      }
+
+      // POST /api/receipts/parse-pdf — digitaler Bon als PDF-Datei mit Textebene.
+      if (method === "POST" && path === "/api/receipts/parse-pdf") {
+        const body = await request.json();
+        if (!body.pdf_base64) return err("pdf_base64 required", 400);
+        if (body.pdf_base64.length > 4_500_000) return err("Die Datei ist zu groß.", 413);
+        const bytes = Uint8Array.from(atob(body.pdf_base64), (c) => c.charCodeAt(0));
+        if (String.fromCharCode(...bytes.slice(0, 5)) !== "%PDF-") return err("Das ist keine PDF-Datei.", 400);
+        const text = await pdfToText(bytes);
+        if (text.replace(/\s/g, "").length < 20) return err("Das PDF enthält keinen lesbaren Text (gescannt?). Lade stattdessen einen Screenshot oder ein Foto hoch.", 422);
+        const extraction = await enrichExtraction(env, await extractReceiptFromText(env, text));
+        return json({ extraction, source: "pdf" });
       }
 
       // POST /api/receipts — Phase 2: confirm & persist
