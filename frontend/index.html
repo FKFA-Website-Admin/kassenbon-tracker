@@ -2891,7 +2891,7 @@ async function loadPriceView() {
       const sorted = [...stores].sort(
         (a, b) => Number(b.category === 'Supermarkt') - Number(a.category === 'Supermarkt') || (b.receipt_count || 0) - (a.receipt_count || 0)
       );
-      sel.innerHTML = sorted.map((s) => `<option value="${s.id}">${escHtml(s.name)} · ${escHtml((s.address || '').slice(0, 34))}</option>`).join('');
+      sel.innerHTML = sorted.map((s) => `<option value="${s.id}">${escHtml(s.label || s.name)} · ${escHtml((s.address || '').slice(0, 34))}</option>`).join('');
       let saved = null;
       try { saved = localStorage.getItem(PRICE_STORE_KEY); } catch (_) {}
       if (saved && sorted.some((s) => String(s.id) === saved)) sel.value = saved;

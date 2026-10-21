@@ -1234,6 +1234,12 @@ neue App-Funktion und ohne `receipts` oder `items` anzufassen. Regeln und Ergebn
   unabhängig von der Marke); alle Zuordnungen starten als „unklar", die Freigabe entscheidet der Nutzer.
 - **Bio:** Konventionelle ALDI-Varianten wurden als „nicht Bio" geführt; Bio ist bevorzugt, Nicht-Bio
   erscheint nur als Hinweis.
+- **Weitere Erfassungslisten (21.10.2026, REWE Ahrensburg):** Eine vom Nutzer im Markt ausgefüllte CSV
+  (Produkt, Menge, Preis, Bio) wurde nach demselben Verfahren importiert (47 Preise, Markt „Thieß Passon oHG",
+  Vogteiweg 60-62; Anzeige „REWE Thieß Passon oHG"). Regeln: leere Bio-Spalte = „nein"; Zeilen, die ein am
+  selben Tag gescannter Bon schon belegt (gleicher Preis, gleiche Menge), werden nicht doppelt als Beobachtung
+  angelegt; neue Gruppen entstehen nach Warenart (u. a. Tee, Gewürze, Joghurt, Auberginen, Toilettenpapier,
+  Müllbeutel, Bulgursalat) und starten auf „unklar".
 
 ## Bekannte Betriebseigenheiten
 
