@@ -229,6 +229,24 @@
     font-size: 16px;
     font-family: inherit;
   }
+  textarea {
+    width: 100%;
+    min-height: 150px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-input);
+    background: var(--card);
+    color: var(--text);
+    font-size: 16px;
+    font-family: inherit;
+    line-height: 1.5;
+    resize: vertical;
+  }
+  textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-wash); }
+  .zt-row { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 14px; }
+  .zt-row:first-of-type { border-top: 0; }
+  .zt-row .zt-sub { color: var(--text-secondary); font-size: 13px; }
+  .zt-price { text-align: right; white-space: nowrap; font-weight: 600; }
   input:focus, select:focus {
     outline: none;
     border-color: var(--accent);
@@ -734,10 +752,30 @@
       <button type="button" data-view="next" class="active">Nächster Einkauf</button>
       <button type="button" data-view="select">Auswahl</button>
       <button type="button" data-view="markets">Marktlisten</button>
+      <button type="button" data-view="zettel">Zettel</button>
     </div>
 
     <div id="planView-next"><div id="nextBody"></div></div>
     <div id="planView-markets" style="display:none;"><div id="marketBody"></div></div>
+
+    <div id="planView-zettel" style="display:none;">
+      <div class="card">
+        <h3>Einkaufszettel</h3>
+        <p class="card-hint">Schreibe oder fotografiere euren Zettel (auch Handschrift). Die App sucht die Produkte in euren Bons, vergleicht die Märkte und schlägt Alternativen vor, z. B. Hausmarke statt Markenprodukt.</p>
+        <input type="file" accept="image/*" capture="environment" id="zettelFileCam" class="file-input-hidden">
+        <input type="file" accept="image/*" id="zettelFileGal" class="file-input-hidden">
+        <div class="flex">
+          <label for="zettelFileCam" class="primary">Zettel fotografieren</label>
+          <label for="zettelFileGal" class="secondary">Foto wählen</label>
+        </div>
+        <div id="zettelStatus" class="status" style="display:none;"></div>
+        <textarea id="zettelText" style="margin-top:12px;" placeholder="Eine Zeile pro Artikel, z. B.&#10;Quark&#10;2x Milch&#10;Exquisa Quark Genuss&#10;Bio Möhren"></textarea>
+        <p class="card-hint" style="margin-top:6px;">Mengen mit „2x" oder „2 Milch", „Bio" vor dem Namen bevorzugt Bio. Erkannte Zeilen kannst du hier korrigieren.</p>
+        <button type="button" class="primary" id="btnZettelPlan" style="margin-top:10px;">Plan berechnen</button>
+        <button type="button" class="secondary" id="btnZettelClear">Zettel leeren</button>
+      </div>
+      <div id="zettelResult"></div>
+    </div>
 
     <div id="planView-select" style="display:none;">
     <div class="card">
@@ -3168,11 +3206,12 @@ document.getElementById('btnPriceCsv').addEventListener('click', async () => {
 function setPlanView(view) {
   document.querySelectorAll('#planSeg button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   planViewCurrent = view;
-  ['next', 'select', 'markets'].forEach((v) => {
+  ['next', 'select', 'markets', 'zettel'].forEach((v) => {
     document.getElementById('planView-' + v).style.display = v === view ? 'block' : 'none';
   });
   if (view === 'next') loadNextShop();
   if (view === 'markets') loadMarketLists();
+  if (view === 'zettel') initZettel();
 }
 document.querySelectorAll('#planSeg button').forEach((b) => b.addEventListener('click', () => setPlanView(b.dataset.view)));
 
@@ -3655,6 +3694,146 @@ function schedulePlanSync(immediate) {
   if (immediate) return run();
   planSyncTimer = setTimeout(run, 700);
   return null;
+}
+
+// ---------- Einkaufszettel -> Einkaufsplan ----------
+const ZETTEL_KEY = 'bonreader.zettel.v1';
+let zettelReady = false;
+function initZettel() {
+  if (zettelReady) return;
+  zettelReady = true;
+  const ta = document.getElementById('zettelText');
+  try { ta.value = localStorage.getItem(ZETTEL_KEY) || ''; } catch (_) {}
+  ta.addEventListener('input', () => { try { localStorage.setItem(ZETTEL_KEY, ta.value); } catch (_) {} });
+  ['zettelFileCam', 'zettelFileGal'].forEach((id) =>
+    document.getElementById(id).addEventListener('change', async (ev) => {
+      const file = ev.target.files[0];
+      ev.target.value = '';
+      if (file) readZettelPhoto(file);
+    })
+  );
+  document.getElementById('btnZettelPlan').addEventListener('click', runZettelPlan);
+  document.getElementById('btnZettelClear').addEventListener('click', () => {
+    ta.value = '';
+    try { localStorage.removeItem(ZETTEL_KEY); } catch (_) {}
+    document.getElementById('zettelResult').innerHTML = '';
+    document.getElementById('zettelStatus').style.display = 'none';
+  });
+}
+
+async function readZettelPhoto(file) {
+  const status = document.getElementById('zettelStatus');
+  status.style.display = 'block';
+  status.innerHTML = '<span class="spinner"></span>Zettel wird gelesen …';
+  try {
+    const c = await compressImage(file, 1800, 0.85);
+    const { items } = await apiSend('POST', '/api/shopping/parse-list', { image_base64: c.base64, media_type: c.mediaType });
+    if (!items.length) { status.innerHTML = notice('warning', 'Auf dem Foto wurde keine Zeile erkannt. Bitte näher und besser beleuchtet fotografieren oder die Artikel tippen.'); return; }
+    const ta = document.getElementById('zettelText');
+    ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + items.join('\n');
+    try { localStorage.setItem(ZETTEL_KEY, ta.value); } catch (_) {}
+    status.innerHTML = notice('success', `${items.length} Zeilen erkannt. Bitte kurz prüfen (Handschrift kann falsch gelesen werden) und dann „Plan berechnen" drücken.`);
+  } catch (e) {
+    const net = /Failed to fetch|NetworkError|Load failed|aborted/i.test(String(e.message));
+    status.innerHTML = notice('warning', net ? friendlyError('parse', e) : String(e.message || friendlyError('parse', e)));
+  }
+}
+
+async function runZettelPlan() {
+  const lines = document.getElementById('zettelText').value.split('\n').map((s) => s.trim()).filter(Boolean);
+  const out = document.getElementById('zettelResult');
+  if (!lines.length) { showToast('Der Zettel ist leer.', 'danger'); return; }
+  out.innerHTML = SPINNER_HTML;
+  try {
+    renderZettel(await apiSend('POST', '/api/shopping/plan', { lines }));
+  } catch (e) {
+    out.innerHTML = notice('warning', friendlyError('load', e));
+  }
+}
+
+function zettelAmount(a, u) {
+  return `${Number(a).toLocaleString('de-DE', { maximumFractionDigits: 2 })} ${u}`;
+}
+
+function renderZettel(d) {
+  const el = document.getElementById('zettelResult');
+  const names = new Map(d.stores.map((s) => [String(s.store_id), s.name]));
+  const sn = (id) => escHtml(names.get(String(id)) || 'Markt');
+  const prim = d.stores.find((s) => s.store_id === d.primary);
+  let html = '';
+
+  // 1. Empfehlung
+  if (!prim) {
+    html += `<div class="card"><h3>Ergebnis</h3><p style="margin:8px 0 0;">Für diesen Zettel gibt es noch keine vergleichbaren Preise. Unten steht je Position, was fehlt.</p></div>`;
+  } else {
+    const extra = d.plan.stores.filter((s) => !s.is_primary);
+    const nOpen = prim.of - prim.covered;
+    html += `<div class="card"><h3>Empfehlung</h3>
+      <p style="margin:8px 0 0;">Gesamteinkauf am günstigsten bei <strong>${escHtml(prim.name)}</strong>: <strong>${fmtMoney(prim.total)}</strong> für ${prim.covered} von ${prim.of} Positionen mit Preis.${nOpen ? ` Für ${nOpen} Position${nOpen > 1 ? 'en' : ''} ist dort kein Preis bekannt (${escHtml(prim.missing.join(', '))}).` : ''}</p>`;
+    if (extra.length) {
+      html += extra.map((s) => `<p style="margin:8px 0 0;">Zusätzlich lohnt sich <strong>${escHtml(s.name)}</strong>: spart <strong>${fmtMoney(s.saving)}</strong> bei ${escHtml(s.items.map((i) => i.text).join(', '))}.</p>`).join('');
+    } else {
+      html += `<p class="card-hint" style="margin-top:8px;">Ein zweiter Markt lohnt sich für den ganzen Einkauf nicht (Schwelle ${fmtMoney(d.settings.min_saving_per_visit)} Ersparnis je Zusatzbesuch).</p>`;
+    }
+    html += '</div>';
+  }
+
+  // 2. Einzelne Artikel deutlich günstiger anderswo + noch nicht freigegebene Alternativen
+  const hints = d.plan.hints || [];
+  const sugg = d.plan.suggestions || [];
+  const alts = d.plan.alternatives || [];
+  if (hints.length || sugg.length || alts.length) {
+    html += '<div class="card"><h3>Hinweise zu einzelnen Artikeln</h3>';
+    if (alts.length) {
+      html += `<p class="card-hint" style="margin-top:6px;">Freigegebene Alternative ist günstiger als das genannte Produkt:</p><ul style="margin:6px 0 0; padding-left:18px; font-size:14px;">${alts.map((a) => `<li><strong>${escHtml(a.text)}</strong>: ${escHtml(a.alt)} (${escHtml(a.alt_store)}) ${fmtMoney(a.alt_price)} statt ${escHtml(a.wanted)} (${escHtml(a.wanted_store)}) ${fmtMoney(a.wanted_price)}</li>`).join('')}</ul>`;
+    }
+    if (hints.length) {
+      html += `<p class="card-hint" style="margin-top:6px;">Deutlich günstiger in einem anderen Markt (lohnt sich, wenn du ohnehin dort bist):</p><ul style="margin:6px 0 0; padding-left:18px; font-size:14px;">${hints.map((h) => `<li><strong>${escHtml(h.text)}</strong>: ${escHtml(h.there_store)} ${fmtMoney(h.there)} statt ${fmtMoney(h.here)} (${escHtml(h.there_name)})</li>`).join('')}</ul>`;
+    }
+    if (sugg.length) {
+      html += `<p class="card-hint" style="margin-top:10px;">Günstigere Alternativen, die noch nicht freigegeben sind – nicht eingerechnet. Freigabe unter Produkte → Vergleich:</p><ul style="margin:6px 0 0; padding-left:18px; font-size:14px;">${sugg.map((s) => `<li><strong>${escHtml(s.text)}</strong>: ${escHtml(s.name)} (${escHtml(s.store)}) ${fmtMoney(s.price_eq)} statt ${fmtMoney(s.now)}</li>`).join('')}</ul>`;
+    }
+    html += '</div>';
+  }
+  if (d.unresolved.length) {
+    html += notice('warning', `Nicht erkannt: ${escHtml(d.unresolved.join(', '))}. Diese Artikel kommen in euren Bons und Vergleichsgruppen (noch) nicht vor – bitte anders benennen.`);
+  }
+
+  // 3. Märkte im Vergleich
+  if (d.stores.length) {
+    html += `<div class="card"><h3>Märkte im Vergleich</h3>
+      <p class="card-hint" style="margin-top:6px;">Summe = Positionen mit bekanntem Preis. Vergleichssumme = fehlende Positionen zum besten bekannten Preis anderswo ergänzt, damit Märkte fair vergleichbar sind.</p>
+      ${d.stores.map((s) => `<div class="zt-row"><div><strong>${escHtml(s.name)}</strong>${s.store_id === d.primary ? ' <span class="badge badge-ok">Empfehlung</span>' : ''}<div class="zt-sub">${s.covered} von ${s.of} Positionen mit Preis${s.missing.length ? ' · fehlt: ' + escHtml(s.missing.join(', ')) : ''}</div></div><div class="zt-price">${fmtMoney(s.total)}<div class="zt-sub">Vergleich ${fmtMoney(s.total_est)}</div></div></div>`).join('')}
+    </div>`;
+  }
+
+  // 4. Je Position
+  html += d.lines.map((l) => {
+    const qtyTxt = l.qty !== 1 ? `${l.qty}× ` : '';
+    let sub;
+    if (!l.match) sub = 'nicht erkannt';
+    else {
+      sub = (l.match.type === 'group' ? `Warengruppe „${escHtml(l.match.name)}"` : `Produkt „${escHtml(l.match.name)}"`) + (l.match.via_model ? ' (automatisch zugeordnet)' : '');
+      if (l.reference) sub += ` · Menge ${zettelAmount(l.reference.amount * l.qty, l.reference.unit)} (üblich: ${escHtml(l.reference.name || '')})`;
+      if (l.bio) sub += ' · Bio gewünscht';
+    }
+    const rows = Object.entries(l.stores).map(([sid, o]) => ({ sid, o })).sort((a, b) => a.o.price_eq - b.o.price_eq);
+    const isProductLine = l.match && l.match.type === 'product';
+    const body = rows.map(({ sid, o }, i) => {
+      const ex = (l.exact || {})[sid];
+      const alt = isProductLine ? (o.is_ref ? '' : ' <span class="badge badge-accent">Alternative</span>') : '';
+      const exact = isProductLine && ex && ex.product_id !== o.product_id ? `<div class="zt-sub">gewünschtes Produkt: ${escHtml(ex.name)} ${fmtMoney(ex.price_eq)}</div>` : '';
+      return `<div class="zt-row"><div><strong>${sn(sid)}</strong>${i === 0 ? ' <span class="badge badge-ok">günstigster</span>' : ''}<div class="zt-sub">${escHtml(o.name)}${alt}${o.is_offer ? ' · Angebot' : ''}<br>${fmtMoney(o.price)} / ${escHtml(zettelAmount(o.pack_qty, o.pack_unit))} · Stand ${isoToDe(o.observed_at)}</div>${exact}</div><div class="zt-price">${fmtMoney(o.price_eq)}</div></div>`;
+    }).join('');
+    let baseRows = '';
+    if (!rows.length && l.base_only && Object.keys(l.base_only).length) {
+      baseRows = `<p class="card-hint" style="margin-top:6px;">Menge unbekannt – nur Grundpreise:</p>` + Object.entries(l.base_only).sort((a, b) => a[1].base_price - b[1].base_price).map(([sid, b]) => `<div class="zt-row"><div><strong>${sn(sid)}</strong><div class="zt-sub">${escHtml(b.name)}</div></div><div class="zt-price">${fmtMoney(b.base_price)} / ${escHtml(b.base_unit)}</div></div>`).join('');
+    }
+    const nb = (l.hints || []).map((h) => `<p class="card-hint" style="margin-top:6px; color:var(--accent);">Nicht-Bio günstiger: ${escHtml(h.name)} (${escHtml(h.store)}) ${fmtMoney(h.price_eq)} statt ${fmtMoney(h.now)} – nicht eingerechnet, Bio hat Vorrang.</p>`).join('');
+    const note = !rows.length && l.note && l.match ? `<p class="card-hint" style="margin-top:6px; color:var(--warning);">${escHtml(l.note)}</p>` : '';
+    return `<div class="card"><h3>${qtyTxt}${escHtml(l.text)}</h3><p class="card-hint" style="margin-top:4px;">${sub}</p>${body}${baseRows}${nb}${note}</div>`;
+  }).join('');
+  el.innerHTML = html;
 }
 
 // ---------- Nächster Einkauf (dynamische Empfehlung) ----------

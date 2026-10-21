@@ -1,6 +1,7 @@
 import { PACK_UNITS, normalizeUnit, parsePackFromName, weighedPack, basePrice, toBase, bioSuggestion, isStale, median as medianOf } from "./pack.js";
 import { APPROVALS, APPROVED, BASE_UNITS, evaluatePoint, bestValid, effectiveBio, nonBioHint } from "./compare.js";
 import { optimize } from "./optimize.js";
+import { parseLine, buildCatalog, matchLine } from "./shopping.js";
 import { pdfToText, parseInvoiceUrl } from "./pdftext.js";
 
 const CORS = {
@@ -856,6 +857,322 @@ async function loadSettings(env) {
     s.base_store_id = top ? top.id : null;
   }
   return s;
+}
+
+// ---------- Einkaufszettel -> Einkaufsplan (Handschrift lesen, Produkte suchen, Märkte vergleichen) ----
+// Typische Einkaufsmenge je Produkt (kg/l/Stück) aus bestätigten Packungen der Bons.
+async function loadRefAmounts(env, ids, now = new Date()) {
+  const refs = new Map();
+  if (!ids.length) return refs;
+  const ph = (arr) => arr.map(() => "?").join(",");
+  const packRows = [];
+  for (const part of chunk(ids)) {
+    const res = await env.DB.prepare(
+      `SELECT i.product_id, i.quantity, i.pack_qty, i.pack_unit, r.purchase_date
+       FROM items i JOIN receipts r ON r.id = i.receipt_id
+       WHERE i.product_id IN (${ph(part)}) AND i.pack_status = 'bestaetigt' AND i.pack_qty > 0
+         AND (i.item_type IS NULL OR i.item_type = 'product') AND r.purchase_date IS NOT NULL
+       ORDER BY r.purchase_date DESC, i.id DESC`
+    )
+      .bind(...part)
+      .all();
+    packRows.push(...res.results);
+  }
+  const cutoff = new Date(now.getTime() - 365 * 86400000).toISOString().slice(0, 10);
+  const byProd = new Map();
+  for (const r of packRows) {
+    if (!byProd.has(r.product_id)) byProd.set(r.product_id, []);
+    byProd.get(r.product_id).push(r);
+  }
+  for (const [pid, rows] of byProd) {
+    const weighed = (r) => !Number.isInteger(r.quantity);
+    const toAmount = (r) => {
+      if (weighed(r)) return { amount: r.quantity, unit: "kg" };
+      const b = toBase(r.pack_qty, r.pack_unit);
+      return b ? { amount: b.amount * r.quantity, unit: b.unit } : null;
+    };
+    const recent = rows.filter((r) => r.purchase_date >= cutoff);
+    const use = recent.length ? recent : rows;
+    const first = toAmount(use[0]);
+    if (!first) continue;
+    const amounts = use.map(toAmount).filter((a) => a && a.unit === first.unit).map((a) => a.amount);
+    refs.set(pid, { unit: first.unit, amount: medianOf(amounts), weighed: weighed(use[0]) });
+  }
+  return refs;
+}
+
+// ---------- Einkaufszettel -> Einkaufsplan ----------------------------------------------------
+async function llmMatchGroups(env, texts, groupNames) {
+  if (!texts.length) return {};
+  const prompt =
+    `Ordne jeden Eintrag eines handgeschriebenen deutschen Einkaufszettels einer Warengruppe aus dieser Liste zu: ${JSON.stringify(groupNames)}. ` +
+    `Wähle nur, wenn der Eintrag eindeutig zu einer Gruppe gehört (z. B. "Frischkäse" gehört NICHT zu "Quark"); sonst null. ` +
+    `Einträge: ${JSON.stringify(texts)}\n` +
+    `Antworte NUR mit JSON: {"matches": [{"text": "...", "group": "<genauer Gruppenname oder null>"}]}`;
+  try {
+    const result = await env.AI.run(VISION_MODEL, { messages: [{ role: "user", content: prompt }], max_tokens: 800 });
+    const parsed = parseJsonFromModelText(result?.response);
+    const out = {};
+    for (const m of parsed?.matches || []) if (m && typeof m.text === "string" && groupNames.includes(m.group)) out[m.text] = m.group;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+async function computeShoppingPlan(env, rawLines) {
+  const settings = await loadSettings(env);
+  const now = new Date();
+  const lines = rawLines.slice(0, 60).map((l) => parseLine(l)).filter((l) => l.text);
+  if (!lines.length) return { lines: [], stores: [], plan: { stores: [] }, unresolved: [] };
+
+  const groups = (await env.DB.prepare(`SELECT id, name, base_unit, require_bio FROM product_groups WHERE active = 1`).all()).results;
+  const gById = new Map(groups.map((g) => [g.id, g]));
+  const members = (
+    await env.DB.prepare(
+      `SELECT m.group_id, m.product_id, m.approval, p.canonical_name, p.brand, p.bio_status
+       FROM product_group_members m JOIN products p ON p.id = m.product_id`
+    ).all()
+  ).results.filter((m) => gById.has(m.group_id));
+  const membersByGroup = new Map();
+  const groupsOfProduct = new Map();
+  for (const m of members) {
+    if (!membersByGroup.has(m.group_id)) membersByGroup.set(m.group_id, []);
+    membersByGroup.get(m.group_id).push(m);
+    if (!groupsOfProduct.has(m.product_id)) groupsOfProduct.set(m.product_id, []);
+    groupsOfProduct.get(m.product_id).push(m.group_id);
+  }
+  // Kaufhäufigkeit (12 Monate) als Gewicht für "welches Produkt ist das übliche?"
+  const weights = new Map(
+    (
+      await env.DB.prepare(
+        `SELECT i.product_id, COUNT(DISTINCT r.purchase_date) AS n FROM items i JOIN receipts r ON r.id = i.receipt_id
+         WHERE r.purchase_date >= date('now', '-365 day') AND i.product_id IS NOT NULL GROUP BY i.product_id`
+      ).all()
+    ).results.map((r) => [r.product_id, r.n])
+  );
+  const nameOf = new Map();
+  for (const m of members) nameOf.set(m.product_id, m);
+  const productRows = [];
+  const seenP = new Set();
+  for (const m of members) {
+    if (seenP.has(m.product_id)) continue;
+    seenP.add(m.product_id);
+    productRows.push({ id: m.product_id, name: m.canonical_name, weight: weights.get(m.product_id) || 0, groupIds: groupsOfProduct.get(m.product_id) || [] });
+  }
+  const extra = (
+    await env.DB.prepare(
+      `SELECT p.id, p.canonical_name FROM products p WHERE p.id IN (SELECT DISTINCT i.product_id FROM items i JOIN receipts r ON r.id = i.receipt_id WHERE r.purchase_date >= date('now', '-365 day') AND i.product_id IS NOT NULL)`
+    ).all()
+  ).results;
+  for (const p of extra) if (!seenP.has(p.id)) { seenP.add(p.id); productRows.push({ id: p.id, name: p.canonical_name, weight: weights.get(p.id) || 0, groupIds: [] }); }
+  const catalog = buildCatalog(groups.map((g) => ({ id: g.id, name: g.name })), productRows);
+
+  // 1. Zuordnung (deterministisch), 2. Rest über das Modell
+  for (const l of lines) l.match = matchLine(l.text, catalog);
+  const open = lines.filter((l) => l.match.type === "none");
+  if (open.length) {
+    const llm = await llmMatchGroups(env, open.map((l) => l.text), groups.map((g) => g.name));
+    for (const l of open) {
+      const gname = llm[l.text];
+      const g = gname ? groups.find((x) => x.name === gname) : null;
+      if (g) l.match = { type: "group", id: g.id, name: g.name, viaModel: true };
+    }
+  }
+
+  // Referenzprodukt je Zeile (bestimmt die Einkaufsmenge)
+  const refCandidates = new Set();
+  for (const l of lines) {
+    if (l.match.type === "product") refCandidates.add(l.match.id);
+    const gids = l.match.type === "group" ? [l.match.id] : l.match.type === "product" ? l.match.groupIds : [];
+    for (const gid of gids) for (const m of membersByGroup.get(gid) || []) refCandidates.add(m.product_id);
+  }
+  const refs = await loadRefAmounts(env, [...refCandidates], now);
+  const candIds = [...refCandidates];
+  const points = await loadPricePoints(env, candIds);
+  const pointsByProduct = new Map();
+  for (const p of points) {
+    if (!pointsByProduct.has(p.product_id)) pointsByProduct.set(p.product_id, []);
+    pointsByProduct.get(p.product_id).push(p);
+  }
+  const storeNames = new Map(points.map((p) => [p.store_id, p.store_name]));
+  const round2 = (x) => Math.round(x * 100) / 100;
+
+  const out = [];
+  for (const l of lines) {
+    const res = { text: l.text, qty: l.qty, bio: l.bio, match: l.match.type === "none" ? null : { type: l.match.type, name: l.match.name, via_model: !!l.match.viaModel }, stores: {}, hints: [], reference: null };
+    out.push(res);
+    if (l.match.type === "none") continue;
+    const gids = l.match.type === "group" ? [l.match.id] : l.match.groupIds;
+    const refProductId = l.match.type === "product" ? l.match.id : null;
+    // Referenzprodukt: genanntes Produkt, sonst das am häufigsten gekaufte Mitglied mit bekannter Menge
+    let ref = null;
+    const cands = [];
+    for (const gid of gids) for (const m of membersByGroup.get(gid) || []) cands.push({ m, gid });
+    const group = gids.length ? gById.get(gids[0]) : null;
+    const wantUnit = group ? group.base_unit : refProductId && refs.get(refProductId) ? refs.get(refProductId).unit : null;
+    const pickRef = (pid) => (refs.has(pid) && (!wantUnit || refs.get(pid).unit === wantUnit) ? { pid, ...refs.get(pid) } : null);
+    if (refProductId) ref = pickRef(refProductId);
+    if (!ref) {
+      const sorted = [...new Set(cands.map((c) => c.m.product_id))].sort((a, b) => (weights.get(b) || 0) - (weights.get(a) || 0));
+      for (const pid of sorted) { ref = pickRef(pid); if (ref) break; }
+    }
+    if (!ref && !group) { res.note = "Keine Preise oder Gruppe gefunden"; continue; }
+    if (!ref) { res.note = "Typische Menge unbekannt – Menge bei einem Produkt der Gruppe bestätigen"; }
+    res.reference = ref ? { product_id: ref.pid, name: (nameOf.get(ref.pid) || {}).canonical_name || null, amount: round2(ref.amount), unit: ref.unit } : null;
+    const bioWanted = l.bio || (group && group.require_bio);
+    const gctx = group ? { base_unit: group.base_unit, require_bio: bioWanted ? 1 : 0 } : { base_unit: ref ? ref.unit : null, require_bio: bioWanted ? 1 : 0 };
+    // Optionen (zählen) und Vorschläge (noch nicht freigegeben) je Markt
+    const best = {}; const exact = {}; const suggestions = []; const nonbio = []; const baseOnly = {}; const statuses = {};
+    const allCands = [];
+    if (refProductId) allCands.push({ pid: refProductId, approval: "identisch", bio_status: (nameOf.get(refProductId) || {}).bio_status, name: (nameOf.get(refProductId) || {}).canonical_name || l.match.name, brand: (nameOf.get(refProductId) || {}).brand });
+    for (const c of cands) if (c.m.product_id !== refProductId) allCands.push({ pid: c.m.product_id, approval: c.m.approval, bio_status: c.m.bio_status, name: c.m.canonical_name, brand: c.m.brand });
+    // ist das gewünschte Produkt selbst nicht Mitglied, zählt es als "identisch"
+    for (const c of allCands) {
+      for (const pt of pointsByProduct.get(c.pid) || []) {
+        const member = { approval: c.approval, bio_status: c.bio_status };
+        const ev = evaluatePoint({ ...pt, name: c.name, brand: c.brand }, member, gctx, now, settings.stale_days);
+        if (!ev.counts) {
+          const k = ev.status === "nicht vergleichbar" && ev.detail ? ev.detail : ev.status;
+          statuses[k] = (statuses[k] || 0) + 1;
+        }
+        const amount = ref ? ref.amount * l.qty : null;
+        if (ev.counts && ev.base_price != null && ref) {
+          const opt = { product_id: c.pid, name: c.name, store_id: pt.store_id, price: fromCents(pt.price_cents), pack_qty: pt.pack_qty, pack_unit: pt.pack_unit, base_price: ev.base_price, base_unit: ev.base_unit, price_eq: round2(ev.base_price * amount), is_ref: c.pid === refProductId, is_offer: !!pt.is_offer, observed_at: pt.observed_at, source: pt.source };
+          if (!best[pt.store_id] || opt.price_eq < best[pt.store_id].price_eq) best[pt.store_id] = opt;
+          if (c.pid === refProductId && (!exact[pt.store_id] || opt.price_eq < exact[pt.store_id].price_eq)) exact[pt.store_id] = opt;
+        } else if (!ref && ev.counts && ev.base_price != null) {
+          // Menge unbekannt: nur Grundpreis (€/kg, €/l, €/Stück) je Markt zeigen, keine Summe.
+          if (!baseOnly[pt.store_id] || ev.base_price < baseOnly[pt.store_id].base_price) baseOnly[pt.store_id] = { name: c.name, base_price: ev.base_price, base_unit: ev.base_unit, price: fromCents(pt.price_cents) };
+        } else if (ref && !ev.counts && ev.base_price != null) {
+          if (ev.bio_blocked) {
+            const alt = evaluatePoint({ ...pt, name: c.name, brand: c.brand }, member, { ...gctx, require_bio: 0 }, now, settings.stale_days);
+            if (alt.counts) nonbio.push({ name: c.name, store_id: pt.store_id, base_price: alt.base_price, base_unit: alt.base_unit, price_eq: round2(alt.base_price * amount), detail: ev.detail });
+          } else if (ev.status === "nicht vergleichbar" && /Freigabe unklar/.test(ev.detail || "") || ev.status === "Geschmackstest offen") {
+            const alt = evaluatePoint({ ...pt, name: c.name, brand: c.brand }, { ...member, approval: "gleichwertig_freigegeben" }, gctx, now, settings.stale_days);
+            if (alt.counts) suggestions.push({ name: c.name, store_id: pt.store_id, base_price: alt.base_price, base_unit: alt.base_unit, price_eq: round2(alt.base_price * amount), approval: c.approval });
+          }
+        }
+      }
+    }
+    res.stores = best;
+    res.exact = exact;
+    res.base_only = baseOnly;
+    if (!Object.keys(best).length && !res.note) {
+      const why = Object.entries(statuses).map(([k, n]) => `${k} (${n})`).join(", ");
+      res.note = why ? `Noch nicht vergleichbar: ${why}` : "Noch keine Preise bekannt";
+    }
+    res._suggestions = suggestions;
+    res._nonbio = nonbio;
+  }
+
+  // Märkte: Abdeckung und Summen
+  const priced = out.map((r, i) => (Object.keys(r.stores).length ? i : -1)).filter((i) => i >= 0);
+  const storeIds = new Set();
+  for (const i of priced) for (const sid of Object.keys(out[i].stores)) storeIds.add(Number(sid));
+  const stores = [];
+  for (const sid of storeIds) {
+    const covered = priced.filter((i) => out[i].stores[sid]);
+    const total = covered.reduce((s, i) => s + out[i].stores[sid].price_eq, 0);
+    const exactTotal = priced.filter((i) => out[i].exact && out[i].exact[sid]).length;
+    // Vergleichssumme: fehlende Positionen zum günstigsten bekannten Preis anderswo (nur zum fairen Ranking)
+    const missingIdx = priced.filter((i) => !out[i].stores[sid]);
+    const est = total + missingIdx.reduce((s, i) => s + Math.min(...Object.values(out[i].stores).map((o) => o.price_eq)), 0);
+    stores.push({ store_id: sid, name: storeNames.get(sid) || `Markt ${sid}`, covered: covered.length, of: priced.length, total: round2(total), total_est: round2(est), missing: missingIdx.map((i) => out[i].text), exact_count: exactTotal });
+  }
+  const need = Math.ceil(priced.length * 0.8);
+  const qualified = stores.filter((s) => s.covered >= need);
+  const pool = qualified.length ? qualified : stores;
+  pool.sort((a, b) => (qualified.length ? 0 : b.covered - a.covered) || a.total_est - b.total_est);
+  const primary = pool[0] || null;
+  stores.sort((a, b) => a.total_est - b.total_est);
+
+  let plan = { stores: [], total_saving: 0, hints: [] };
+  if (primary) {
+    const items = priced.map((i) => ({ key: i, perCycle: 1, prices: Object.fromEntries(Object.entries(out[i].stores).map(([sid, o]) => [sid, o.price_eq])) }));
+    const opt = optimize({ items, baseStoreId: primary.store_id, minSaving: settings.min_saving_per_visit, maxStores: settings.max_markets, mode: "few_visits" });
+    const planStores = opt.chosen.map((sid) => ({ store_id: sid, name: storeNames.get(sid), is_primary: sid === primary.store_id, items: [], sum: 0, saving: round2(opt.perStore[sid].saving) }));
+    const byId = new Map(planStores.map((s) => [s.store_id, s]));
+    for (const i of priced) {
+      const a = opt.assignment[i];
+      const target = byId.get(a.store);
+      const o = out[i].stores[a.store] || out[i].stores[primary.store_id];
+      const entry = { line: i, text: out[i].text, qty: out[i].qty, option: o || null, saving: round2(a.saving), note: null };
+      if (!o) {
+        let cheapest = null;
+        for (const [sid, opt2] of Object.entries(out[i].stores)) if (!cheapest || opt2.price_eq < cheapest.price_eq) cheapest = { ...opt2, store_name: storeNames.get(Number(sid)) };
+        entry.note = `Im Basismarkt kein Preis bekannt – bekannt: ${cheapest.store_name}`;
+        entry.elsewhere = cheapest;
+      }
+      target.items.push(entry);
+      if (o) target.sum += o.price_eq;
+    }
+    for (const s of planStores) s.sum = round2(s.sum);
+    // Einzelhinweise: deutlich günstiger anderswo (unterhalb der Besuchsschwelle)
+    const hints = [];
+    for (const i of priced) {
+      const a = opt.assignment[i];
+      const at = out[i].stores[a.store] || out[i].stores[primary.store_id];
+      if (!at) continue;
+      let cheapest = null;
+      for (const [sid, o] of Object.entries(out[i].stores)) if (!cheapest || o.price_eq < cheapest.price_eq) cheapest = { ...o, store_id: Number(sid) };
+      if (cheapest && cheapest.store_id !== a.store && at.price_eq - cheapest.price_eq >= 0.5 && (at.price_eq - cheapest.price_eq) / at.price_eq >= 0.2) {
+        hints.push({ line: i, text: out[i].text, here: at.price_eq, there_store: storeNames.get(cheapest.store_id), there_name: cheapest.name, there: cheapest.price_eq });
+      }
+    }
+    // Freigegebene Alternative günstiger als das genannte Produkt (z. B. Hausmarke statt Markenquark)
+    const alternatives = [];
+    for (const i of priced) {
+      if (!out[i].match || out[i].match.type !== "product") continue;
+      const ex = Object.values(out[i].exact || {}).sort((x, y) => x.price_eq - y.price_eq)[0];
+      const alt = Object.values(out[i].stores).sort((x, y) => x.price_eq - y.price_eq)[0];
+      if (ex && alt && alt.product_id !== ex.product_id && alt.price_eq <= ex.price_eq - 0.2) {
+        alternatives.push({ line: i, text: out[i].text, wanted: ex.name, wanted_store: storeNames.get(ex.store_id), wanted_price: ex.price_eq, alt: alt.name, alt_store: storeNames.get(alt.store_id), alt_price: alt.price_eq });
+      }
+    }
+    // Vorschläge: günstigere, noch nicht freigegebene Alternativen und Nicht-Bio-Hinweise
+    const suggestions = [];
+    for (const i of priced) {
+      const minNow = Math.min(...Object.values(out[i].stores).map((o) => o.price_eq));
+      const s = out[i]._suggestions.filter((x) => x.price_eq <= minNow * 0.9).sort((x, y) => x.price_eq - y.price_eq)[0];
+      if (s) suggestions.push({ line: i, text: out[i].text, name: s.name, store: storeNames.get(s.store_id), price_eq: s.price_eq, now: minNow, approval: s.approval });
+      const nb = out[i]._nonbio.filter((x) => x.price_eq <= minNow * (1 - settings.nonbio_hint_percent / 100)).sort((x, y) => x.price_eq - y.price_eq)[0];
+      if (nb) out[i].hints.push({ type: "nonbio", name: nb.name, store: storeNames.get(nb.store_id), price_eq: nb.price_eq, now: minNow, detail: nb.detail });
+    }
+    plan = { stores: planStores, total_saving: round2(opt.totalSaving), hints, alternatives, suggestions };
+  }
+  for (const r of out) { delete r._suggestions; delete r._nonbio; }
+  return {
+    lines: out,
+    stores,
+    primary: primary ? primary.store_id : null,
+    plan,
+    unresolved: out.filter((r) => !r.match).map((r) => r.text),
+    unpriced: out.filter((r) => r.match && !Object.keys(r.stores).length).map((r) => ({ text: r.text, note: r.note || "Noch kein vergleichbarer Preis (Menge/Preis/Freigabe fehlt)" })),
+    settings: { min_saving_per_visit: settings.min_saving_per_visit, max_markets: settings.max_markets },
+  };
+}
+
+const LIST_PROMPT =
+  "This is a photo of a handwritten (or printed) German shopping list. Transcribe every shopping item, one entry per list line. " +
+  "Keep the wording as written (e.g. \"Quark\", \"Exquisa Quark Genuss\", \"Bio Möhren\", \"Milch 2x\"). Put a quantity into the text only if written (\"2x Milch\"). " +
+  "Ignore crossed-out items, doodles, headings, dates and anything that is not a product. If a word is hard to read, give your best guess. " +
+  "Respond with ONLY JSON: {\"items\": [\"Quark\", \"2x Milch\"]}";
+
+async function readShoppingList(env, imageBase64, mediaType) {
+  let result;
+  try {
+    result = await env.AI.run(VISION_MODEL, {
+      messages: [{ role: "user", content: [{ type: "text", text: LIST_PROMPT }, { type: "image_url", image_url: { url: `data:${mediaType};base64,${imageBase64}` } }] }],
+      max_tokens: 1500,
+    });
+  } catch (e) {
+    throw new Error(`Workers AI error: ${e.message || e}`);
+  }
+  const parsed = parseJsonFromModelText(result?.response);
+  const items = Array.isArray(parsed?.items) ? parsed.items : null;
+  if (!items) throw new Error("Der Zettel konnte nicht gelesen werden.");
+  return items.map((x) => String(x || "").trim()).filter(Boolean).slice(0, 60);
 }
 
 // Liefert je Basisprodukt die Preise je Markt (Euro für die typische Einkaufsmenge), wählt Märkte
@@ -2274,6 +2591,23 @@ export default {
         }
         if (stmts.length) await env.DB.batch(stmts);
         return json({ settings: await loadSettings(env) });
+      }
+      // POST /api/shopping/parse-list — Foto eines (handgeschriebenen) Einkaufszettels -> Zeilen. Nichts wird gespeichert.
+      if (method === "POST" && path === "/api/shopping/parse-list") {
+        const body = await request.json();
+        if (!body.image_base64) return err("image_base64 required", 400);
+        try {
+          return json({ items: await readShoppingList(env, body.image_base64, body.media_type || "image/jpeg") });
+        } catch (e) {
+          return err(String(e.message || e), 502);
+        }
+      }
+      // POST /api/shopping/plan — { lines: ["2x Milch", "Quark", ...] } -> Produktzuordnung, Preise je Markt, Empfehlung.
+      if (method === "POST" && path === "/api/shopping/plan") {
+        const body = await request.json();
+        const lines = (Array.isArray(body.lines) ? body.lines : []).map((x) => String(x || "").trim()).filter(Boolean);
+        if (!lines.length) return err("lines required", 400);
+        return json(await computeShoppingPlan(env, lines));
       }
       // GET /api/optimize?mode=few_visits|max_saving — feste, nach Kategorien sortierte Marktlisten.
       if (method === "GET" && path === "/api/optimize") {

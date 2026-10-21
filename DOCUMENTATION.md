@@ -60,7 +60,7 @@ Unten stehen fünf Bereiche:
 |---|---|
 | **Übersicht** | Startseite: nächster Einkauf mit Empfehlung, Sparpotenzial, offene Mengen und Geschmackstests, zuletzt erfasste Bons |
 | **Erfassen** | Bon fotografieren, prüfen, speichern |
-| **Einkaufen** | Nächster Einkauf (Empfehlung für das, was du gerade brauchst), Auswahl, feste Marktlisten |
+| **Einkaufen** | Nächster Einkauf (Empfehlung für das, was du gerade brauchst), Auswahl, feste Marktlisten, Zettel (Einkaufszettel → Einkaufsplan) |
 | **Produkte** | Produktliste, Mengen vervollständigen, Marktpreise erfassen, Vergleichsgruppen |
 | **Mehr** | Bons & Historie, Auswertungen, Märkte verwalten, Export (Marktpreise als CSV), Einstellungen der Einkaufsoptimierung |
 
@@ -497,10 +497,42 @@ geplanter Artikel steht, gilt er automatisch als gekauft (keine doppelte Planung
 Ersparnis"; „Neu berechnen" aktualisiert die Empfehlung. Es gibt keine automatische Bestellung
 und keine Aussage über Live-Verfügbarkeit.
 
+### Einkaufen: Zettel (Einkaufszettel → Einkaufsplan)
+
+Unter **Einkaufen → Zettel** wird euer Zettel zum Plan:
+
+1. **Zettel eingeben**: per Foto („Zettel fotografieren" oder „Foto wählen", Handschrift wird gelesen) oder
+   einfach tippen – eine Zeile pro Artikel. Gelesene Zeilen landen im Textfeld und lassen sich korrigieren
+   (Handschrift kann falsch gelesen werden). Durchgestrichenes, Überschriften und Kritzeleien werden ignoriert.
+   Der Text bleibt auf dem Gerät gespeichert, bis du „Zettel leeren" drückst. Das Foto selbst wird nicht gespeichert.
+2. **Schreibweise**: „2x Milch", „2 Milch" oder „Milch 2x" für die Menge; „Bio" vor dem Namen bevorzugt Bio
+   (Nicht-Bio zählt dann nicht, wird aber als Hinweis gezeigt, wenn deutlich günstiger).
+3. **Plan berechnen**: Jede Zeile wird zuerst deterministisch zugeordnet – ein **konkretes Produkt**
+   („Exquisa Quark Genuss") oder eine **Warengruppe** („Quark", „Milch"). Was so nicht erkannt wird, ordnet das
+   KI-Modell einer Warengruppe zu (Kennzeichnung „automatisch zugeordnet"); bleibt es unklar, steht die Zeile als
+   „nicht erkannt" da – lieber keine Zuordnung als eine falsche.
+4. **Ergebnis**:
+   - **Empfehlung**: der Markt mit der geringsten Gesamtsumme (mindestens 80 % der Positionen mit Preis) und – nur
+     wenn sie die Mindestersparnis je Zusatzbesuch erreicht – ein zusätzlicher Markt (gleiche Regeln wie bei den Marktlisten).
+   - **Hinweise zu einzelnen Artikeln**: *freigegebene Alternative günstiger als das genannte Produkt* (z. B. Hausmarke
+     statt Marken-Quark), *deutlich günstiger in einem anderen Markt* (ab 20 % und 0,50 €, auch unterhalb der
+     Besuchsschwelle), und *günstigere Alternativen, die noch nicht freigegeben sind* – diese zählen **nicht**, du
+     kannst sie unter Produkte → Vergleich freigeben.
+   - **Märkte im Vergleich**: je Markt Summe der Positionen mit Preis und eine *Vergleichssumme*, in der fehlende
+     Positionen zum besten bekannten Preis anderswo ergänzt sind, damit Märkte mit unterschiedlicher Abdeckung fair
+     vergleichbar sind.
+   - **Je Position**: Zuordnung, Menge (die übliche Packungsmenge aus euren bestätigten Bons × Anzahl) und der beste
+     Preis je Markt mit Produktvariante, Packung, Preisstand und Angebot; bei konkreten Produkten das gewünschte
+     Produkt neben der Alternative. Fehlt die Menge, werden nur Grundpreise (€/kg, €/l) gezeigt; fehlt ein
+     vergleichbarer Preis, steht der Grund da (z. B. „Menge fehlt", „Freigabe unklar").
+
+Es werden keine Preise erfunden: Positionen ohne bestätigte Menge, Freigabe oder aktuellen Preis fließen nicht in
+Summen ein. Je mehr Mengen bestätigt und Gruppen freigegeben sind, desto vollständiger wird der Plan.
+
 ### Einkaufen: Auswahl und Einkaufsliste
 
 Im Tab „Einkaufen" wechselst du oben zwischen **Nächster Einkauf**, **Auswahl** (Einkaufsliste
-und Stammartikel, siehe unten) und **Marktlisten** (feste Listen, siehe oben).
+und Stammartikel, siehe unten), **Marktlisten** (feste Listen, siehe oben) und **Zettel** (siehe oben).
 
 **Auswahl auf dem Server**: Deine Auswahl und die Mengen werden im Konto gespeichert und gelten
 auf allen Geräten. Beim ersten Öffnen nach dem Update wird die bisherige lokale Auswahl des
@@ -900,6 +932,19 @@ Feldern zu wie beim Foto (`extractReceiptFromText`), danach laufen Klassifizieru
 (`enrichExtraction`). Links werden nur für Anbieter aus einer festen Liste abgerufen (`INVOICE_PROVIDERS`; Schutz
 davor, dass der Worker beliebige Adressen aufruft), ohne Weiterleitungen.
 
+### Einkaufszettel → Plan (`computeShoppingPlan()`)
+
+`parseLine` (Menge, Bio-Wunsch) und `matchLine` (`worker/src/shopping.js`) ordnen jede Zeile zu: (1) alle Wörter
+gehören zum Namen einer aktiven Vergleichsgruppe → Gruppe; (2) alle Wörter stehen im Namen eines Produkts der
+letzten 12 Monate → Produkt (engster Treffer, dann häufigster Kauf); (3) teilweiser Gruppentreffer. Normalisiert
+wird mit Umlaut-/Plural-Stämmen. Der Rest geht an das Modell (`llmMatchGroups`, nur Auswahl aus den Gruppennamen).
+Die Referenzmenge je Zeile (`loadRefAmounts`) ist der Median der bestätigten Packungen des genannten bzw. am
+häufigsten gekauften Produkts. Preise kommen aus `loadPricePoints`, jede Variante wird mit `evaluatePoint`
+(Menge, Bio, Freigabe, Aktualität) bewertet; nur „vergleichbar" zählt in Summen. Märkte werden nach Abdeckung
+(≥ 80 %) und Vergleichssumme gereiht, der zusätzliche Markt kommt über `optimize()` (Mindestersparnis,
+Marktanzahl aus den Einstellungen). Die Route ist rein lesend. Handschrift liest das Vision-Modell
+(`readShoppingList`, Prompt ignoriert Durchgestrichenes und Überschriften).
+
 ### Foto-Lebenszyklus
 
 Bewusste Entscheidung: Fotos werden **niemals nach R2 hochgeladen**. Sie existieren
@@ -951,6 +996,8 @@ guten Namen nicht auf „esn designer bar" zurückstufen.
 | POST | `/api/prices` | Marktpreis erfassen (hängt an, überschreibt nie) |
 | GET | `/api/optimize?mode=few_visits\|max_saving&scope=stamm\|plan` | Optimierte Marktlisten (fest oder für die aktuelle Auswahl) mit Ersparnis, Begründung und Unsicherheiten |
 | GET / PUT | `/api/plan` | Planungsauswahl lesen / komplett ersetzen (Menge, gekauft) |
+| POST | `/api/shopping/parse-list` | Foto eines Einkaufszettels (`image_base64`) → Zeilen (Vision-Modell); nichts wird gespeichert |
+| POST | `/api/shopping/plan` | `{ lines: [...] }` → Zuordnung, Preise je Markt, Marktvergleich, Empfehlung, Hinweise (rein lesend) |
 | GET / PUT | `/api/settings` | Einstellungen der Optimierung (Basismarkt, Mindestersparnis, Märkte, Rhythmus, Preisalter) |
 | POST | `/api/stores` | Neuen Markt ohne Bon anlegen (Name, Adresse, Kategorie) |
 | GET / POST | `/api/groups` | Vergleichsgruppen auflisten (mit bestem gültigem Grundpreis) / anlegen |
@@ -1092,6 +1139,9 @@ Kassenbon-Tracker/
 │   ├── 0008_plan_items.sql
 │   └── 0009_import_id.sql
 ├── worker/src/index.js     Die gesamte API (Routing + Logik)
+├── worker/src/*.js         Reine Funktionen ohne Datenbank, mit Tests unter worker/test/:
+│                           pack.js (Packungen/Grundpreis), compare.js (Vergleichsstatus), optimize.js
+│                           (Marktwahl), pdftext.js (PDF-Text), shopping.js (Einkaufszettel-Zuordnung)
 ├── frontend/
 │   ├── index.html           Die gesamte App-Oberfläche
 │   ├── manifest.json         PWA-Manifest
