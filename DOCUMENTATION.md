@@ -123,6 +123,9 @@ sie verschwindet auch, sobald du das nächste Foto aufnimmst.
 
 Manche Läden bieten den Bon per QR-Code an. Im Tab „Erfassen" gibt es dafür die Karte **Digitaler Bon**:
 
+- **QR-Code scannen:** „QR-Code scannen" öffnet die Kamera; sobald der Code erkannt ist, wird der Link
+  automatisch ausgelesen. Klappt die Kamera nicht (Zugriff verweigert), nimmst du mit „Foto vom QR-Code
+  aufnehmen" ein Foto auf. Beim ersten Scan wird eine kleine QR-Bibliothek nachgeladen (Empfang nötig).
 - **Link einfügen:** Den Link aus dem QR-Code (z. B. `https://live-backend.vectron.cloud/consumer-api/v2/digital-invoice/…`)
   in das Feld einfügen und „Link auslesen" tippen. Die App holt den Bon selbst ab und füllt das normale
   Prüfformular (Markt, Datum, Positionen, Summe, Kategorien) – danach wie gewohnt prüfen und speichern.
@@ -886,6 +889,10 @@ Auswahl und die Mengen der Einkaufsliste liegen seit V2 in der Tabelle `plan_ite
 Offline-Zwischenspeicher und zur einmaligen Übernahme der bisherigen Auswahl.
 
 ### Digitale Bons (Link/PDF)
+
+**QR-Scanner im Frontend:** Der eingebaute `BarcodeDetector` (Chrome/Android) wird bevorzugt; sonst lädt die App beim
+ersten Scan `jsQR` 1.4.0 von jsDelivr (mit Subresource-Integrity-Prüfung) und liest die Kamerabilder damit. Der QR-Inhalt
+muss ein https-Link sein; er läuft dann denselben Weg wie ein eingefügter Link.
 
 **Digitale Bons** (Link/PDF) umgehen die Bilderkennung: `worker/src/pdftext.js` liest den Text direkt aus dem
 PDF (Textoperatoren, WinAnsi-Zeichen wie €, ä, ü; ggf. Flate-komprimiert), das Textmodell ordnet ihn denselben

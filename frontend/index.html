@@ -374,6 +374,11 @@
   #moreBack { align-items: center; gap: 4px; margin-bottom: 10px; cursor: pointer; }
   #queueBadge { position: sticky; top: 0; z-index: 30; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px; background: var(--warning-wash); color: var(--warning); font-size: 14px; font-weight: 600; }
   #queueBadge button { background: var(--warning); color: #fff; border: none; border-radius: 10px; min-height: 36px; padding: 0 14px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; flex-shrink: 0; }
+  #qrOverlay { position: fixed; inset: 0; z-index: 100; background: #000; flex-direction: column; align-items: center; justify-content: center; }
+  #qrOverlay video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #qrOverlay .qr-frame { position: relative; width: 62vmin; height: 62vmin; border: 3px solid #fff; border-radius: 18px; box-shadow: 0 0 0 100vmax rgba(0,0,0,0.45); }
+  #qrHint { position: absolute; top: calc(var(--safe-top) + 28px); left: 16px; right: 16px; text-align: center; color: #fff; font-weight: 600; text-shadow: 0 1px 4px rgba(0,0,0,0.7); margin: 0; }
+  #qrOverlay .qr-actions { position: absolute; bottom: calc(var(--safe-bottom) + 24px); left: 16px; right: 16px; display: flex; flex-direction: column; gap: 10px; }
   .item-row-pack { display: grid; grid-template-columns: auto 84px 92px 1fr; gap: 6px; margin-top: 8px; align-items: center; }
   .item-row-pack .pack-label { font-size: 12px; color: var(--text-secondary); }
   .item-row-pack input, .item-row-pack select { min-height: 44px; padding: 0 8px; font-size: 13px; background: var(--card); }
@@ -471,6 +476,16 @@
 </head>
 <body>
 
+<div id="qrOverlay" style="display:none;">
+  <video id="qrVideo" playsinline muted></video>
+  <div class="qr-frame" aria-hidden="true"></div>
+  <p id="qrHint">Halte die Kamera auf den QR-Code des Bons.</p>
+  <div class="qr-actions">
+    <input type="file" accept="image/*" capture="environment" id="qrPhotoInput" class="file-input-hidden">
+    <label for="qrPhotoInput" class="secondary" id="qrPhotoLabel">Foto vom QR-Code aufnehmen</label>
+    <button type="button" class="secondary" id="btnQrClose">Abbrechen</button>
+  </div>
+</div>
 <div id="queueBadge" style="display:none;"></div>
 <div id="offlineBanner">Du bist offline. Neue Bons können erst nach Verbindung erfasst werden.</div>
 
@@ -535,7 +550,8 @@
     <div class="card" id="digitalCard">
       <h3>Digitaler Bon</h3>
       <p class="card-hint">Bei manchen Läden gibt es den Bon per QR-Code. Füge den Link ein – oder lade den Bon als PDF oder Screenshot hoch.</p>
-      <input id="invoiceUrl" type="url" inputmode="url" placeholder="Link einfügen (https://…)" autocomplete="off">
+      <button type="button" class="primary" id="btnScanQr">QR-Code scannen</button>
+      <input id="invoiceUrl" type="url" inputmode="url" placeholder="oder Link einfügen (https://…)" autocomplete="off" style="margin-top:10px;">
       <button type="button" class="primary" id="btnInvoiceLink" style="margin-top:10px;">Link auslesen</button>
       <input type="file" accept="image/*,application/pdf" id="fileUploadInput" class="file-input-hidden">
       <label for="fileUploadInput" class="secondary" style="margin-top:10px;">PDF oder Screenshot wählen</label>
@@ -1438,6 +1454,108 @@ document.getElementById('fileUploadInput').addEventListener('change', async (ev)
   } else {
     const c = await compressImage(file);
     runDigital(apiSend('POST', '/api/receipts/parse', { image_base64: c.base64, media_type: c.mediaType }));
+  }
+});
+
+// ---------- QR-Code scannen (Kamera) ----------
+// Nutzt den eingebauten BarcodeDetector (Chrome/Android); sonst jsQR (wird erst beim ersten Scan geladen).
+let qrStream = null;
+let qrTimer = null;
+let jsQRLoading = null;
+function loadJsQR() {
+  if (window.jsQR) return Promise.resolve();
+  if (!jsQRLoading) {
+    jsQRLoading = new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+      sc.integrity = 'sha384-b5Ya4Bq3qCyz39m2ISh+4DxjAIljdeFwK/BsXLuj9gugaNwAcj/ia15fxNZL9Nlx';
+      sc.crossOrigin = 'anonymous';
+      sc.onload = resolve;
+      sc.onerror = () => { jsQRLoading = null; reject(new Error('Die QR-Bibliothek konnte nicht geladen werden (kein Empfang?).')); };
+      document.head.appendChild(sc);
+    });
+  }
+  return jsQRLoading;
+}
+async function decodeQr(source, w, h) {
+  if ('BarcodeDetector' in window) {
+    try {
+      const det = new BarcodeDetector({ formats: ['qr_code'] });
+      const hits = await det.detect(source);
+      if (hits.length) return hits[0].rawValue;
+      return null;
+    } catch (_) { /* weiter mit jsQR */ }
+  }
+  await loadJsQR();
+  const scale = Math.min(1, 900 / Math.max(w, h));
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(w * scale);
+  cv.height = Math.round(h * scale);
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(source, 0, 0, cv.width, cv.height);
+  const img = ctx.getImageData(0, 0, cv.width, cv.height);
+  const hit = window.jsQR(img.data, cv.width, cv.height, { inversionAttempts: 'attemptBoth' });
+  return hit ? hit.data : null;
+}
+function stopQrScan() {
+  clearTimeout(qrTimer);
+  if (qrStream) qrStream.getTracks().forEach((t) => t.stop());
+  qrStream = null;
+  document.getElementById('qrOverlay').style.display = 'none';
+}
+function handleQrText(text) {
+  stopQrScan();
+  if (/^https?:\/\//i.test(text)) {
+    document.getElementById('invoiceUrl').value = text;
+    runDigital(apiSend('POST', '/api/receipts/parse-link', { url: text }));
+  } else {
+    digitalStatus.style.display = 'block';
+    digitalStatus.innerHTML = notice('warning', 'Der QR-Code enthält keinen Link zu einem digitalen Bon: ' + escHtml(text.slice(0, 80)));
+  }
+}
+async function startQrScan() {
+  const overlay = document.getElementById('qrOverlay');
+  const video = document.getElementById('qrVideo');
+  const hint = document.getElementById('qrHint');
+  hint.textContent = 'Halte die Kamera auf den QR-Code des Bons.';
+  overlay.style.display = 'flex';
+  try {
+    qrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    video.srcObject = qrStream;
+    await video.play();
+  } catch (e) {
+    hint.textContent = 'Kamera nicht verfügbar (' + (e.name === 'NotAllowedError' ? 'Zugriff nicht erlaubt' : 'kein Zugriff') + '). Nimm stattdessen ein Foto vom QR-Code auf.';
+    return;
+  }
+  const tick = async () => {
+    if (!qrStream) return;
+    try {
+      if (video.videoWidth) {
+        const text = await decodeQr(video, video.videoWidth, video.videoHeight);
+        if (text) { handleQrText(text); return; }
+      }
+    } catch (e) {
+      hint.textContent = String(e.message || e);
+    }
+    qrTimer = setTimeout(tick, 250);
+  };
+  tick();
+}
+document.getElementById('btnScanQr').addEventListener('click', startQrScan);
+document.getElementById('btnQrClose').addEventListener('click', stopQrScan);
+document.getElementById('qrPhotoInput').addEventListener('change', async (ev) => {
+  const file = ev.target.files[0];
+  ev.target.value = '';
+  if (!file) return;
+  const hint = document.getElementById('qrHint');
+  hint.textContent = 'QR-Code wird gelesen …';
+  try {
+    const bmp = await createImageBitmap(file);
+    const text = await decodeQr(bmp, bmp.width, bmp.height);
+    if (text) handleQrText(text);
+    else hint.textContent = 'Im Foto wurde kein QR-Code erkannt. Versuche es noch einmal näher und gerade.';
+  } catch (e) {
+    hint.textContent = String(e.message || 'Der QR-Code konnte nicht gelesen werden.');
   }
 });
 
