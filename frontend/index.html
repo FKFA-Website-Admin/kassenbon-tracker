@@ -625,7 +625,7 @@
   </section>
 
   <section id="tab-receipts" class="tab">
-    <h1>Deine Bons</h1>
+    <h1>Meine Bons</h1>
     <p class="subtitle">Alle erfassten Kassenbons im Überblick.</p>
     <div class="filter-field" id="receiptsSortWrap" style="margin-bottom:14px;">
       <label class="field-label">Sortieren nach</label>
@@ -1643,6 +1643,14 @@ reviewForm.addEventListener('submit', async (ev) => {
 });
 
 // ---------- Receipts list / detail ----------
+// created_at kommt als UTC-Zeitstempel ("2026-10-21 16:13:55"); angezeigt wird die Erfassungsuhrzeit in Berliner Zeit.
+function createdTime(s) {
+  if (!s) return '';
+  const d = new Date(String(s).replace(' ', 'T') + 'Z');
+  if (isNaN(d)) return '';
+  return d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' });
+}
+
 async function loadReceiptsList() {
   const listEl = document.getElementById('receiptsList');
   const detailEl = document.getElementById('receiptDetail');
@@ -1673,7 +1681,7 @@ async function loadReceiptsList() {
           <strong>${r.store_name}</strong>
           <span>${fmtMoney(r.total_amount, r.currency)}</span>
         </div>
-        <div class="muted">${r.purchase_date || 'Kein Datum erkannt'}${r.store_category ? ' · ' + r.store_category : ''} · ${r.item_count} ${r.item_count === 1 ? 'Position' : 'Positionen'}</div>
+        <div class="muted">${r.purchase_date ? isoToDe(r.purchase_date) : 'Kein Datum erkannt'}${createdTime(r.created_at) ? ', erfasst ' + createdTime(r.created_at) + ' Uhr' : ''}${r.store_category ? ' · ' + r.store_category : ''} · ${r.item_count} ${r.item_count === 1 ? 'Position' : 'Positionen'}</div>
       `;
       div.addEventListener('click', () => loadReceiptDetail(r.id));
       listEl.appendChild(div);
@@ -1704,7 +1712,7 @@ function renderReceiptView(id, receipt) {
     <div class="card">
       <h3>${receipt.store.name}</h3>
       <div class="muted">${receipt.store.address || ''}</div>
-      <div class="muted">${receipt.purchase_date || 'Kein Datum erkannt'}${receipt.store.chain_name ? ' · ' + receipt.store.chain_name : ''}${receipt.store.category ? ' · ' + receipt.store.category : ''}</div>
+      <div class="muted">${receipt.purchase_date ? isoToDe(receipt.purchase_date) : 'Kein Datum erkannt'}${createdTime(receipt.created_at) ? ', erfasst ' + createdTime(receipt.created_at) + ' Uhr' : ''}${receipt.store.chain_name ? ' · ' + receipt.store.chain_name : ''}${receipt.store.category ? ' · ' + receipt.store.category : ''}</div>
       ${receipt.photo_url ? `<img class="preview" src="${API}${receipt.photo_url}" alt="Foto des Kassenbons von ${receipt.store.name}">` : ''}
       <table>
         <thead><tr><th>Artikel</th><th class="num">Menge</th><th class="num">Preis</th></tr></thead>
@@ -3658,7 +3666,7 @@ async function loadOverview() {
 
   // Zuletzt erfasste Bons
   if (rec && rec.receipts.length) {
-    cards.push(`<div class="card"><h3>Zuletzt erfasst</h3>${rec.receipts.map((r) => `<div class="v2-row" data-rid="${r.id}" style="cursor:pointer;"><div class="v2-row-title">${escHtml(r.store_name)} <span class="muted" style="font-weight:400;">· ${isoToDe(r.purchase_date) || 'ohne Datum'}</span></div><div class="v2-row-meta">${fmtMoney(r.total_amount)} · ${r.item_count} ${r.item_count === 1 ? 'Position' : 'Positionen'}${r.amount_mismatch ? ' · Abweichung prüfen' : ''}</div></div>`).join('')}<button type="button" class="text-btn" data-go="tab-receipts" style="padding-left:0;">Alle Bons ansehen</button></div>`);
+    cards.push(`<div class="card"><h3>Zuletzt erfasst</h3>${rec.receipts.map((r) => `<div class="v2-row" data-rid="${r.id}" style="cursor:pointer;"><div class="v2-row-title">${escHtml(r.store_name)} <span class="muted" style="font-weight:400;">· ${isoToDe(r.purchase_date) || 'ohne Datum'}${createdTime(r.created_at) ? ', erfasst ' + createdTime(r.created_at) + ' Uhr' : ''}</span></div><div class="v2-row-meta">${fmtMoney(r.total_amount)} · ${r.item_count} ${r.item_count === 1 ? 'Position' : 'Positionen'}${r.amount_mismatch ? ' · Abweichung prüfen' : ''}</div></div>`).join('')}<button type="button" class="text-btn" data-go="tab-receipts" style="padding-left:0;">Alle Bons ansehen</button></div>`);
   }
   body.innerHTML = cards.join('');
   body.querySelectorAll('[data-go]').forEach((b) =>

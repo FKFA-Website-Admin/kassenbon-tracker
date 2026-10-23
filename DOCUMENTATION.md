@@ -139,7 +139,9 @@ Manche Läden bieten den Bon per QR-Code an. Im Tab „Erfassen" gibt es dafür 
 
 ## Bons ansehen, bearbeiten, löschen
 
-Unter **Mehr → Bons & Historie** siehst du alle erfassten Kassenbons. Über „Sortieren nach" legst du die
+Unter **Mehr → Bons & Historie** („Meine Bons") siehst du alle erfassten Kassenbons, jeweils mit Kaufdatum und
+der Uhrzeit, zu der du den Bon erfasst hast (Berliner Zeit; ebenso in „Zuletzt erfasst" auf der Übersicht und in der
+Bon-Ansicht). Über „Sortieren nach" legst du die
 Reihenfolge fest:
 
 - **Neueste zuerst (Erfassung)** — Standard: der zuletzt eingescannte Bon steht oben,

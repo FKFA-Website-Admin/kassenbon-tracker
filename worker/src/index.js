@@ -1740,7 +1740,7 @@ export default {
         const orderBy = SORT_OPTIONS[url.searchParams.get("sort")] || SORT_OPTIONS.created_desc;
 
         const rows = await env.DB.prepare(
-          `SELECT r.id, r.purchase_date, r.currency, r.total_amount_cents, s.name AS store_name, s.category AS store_category,
+          `SELECT r.id, r.purchase_date, r.created_at, r.currency, r.total_amount_cents, s.name AS store_name, s.category AS store_category,
                   (SELECT COUNT(*) FROM items i WHERE i.receipt_id = r.id) AS item_count,
                   (SELECT SUM(i.total_price_cents) FROM items i WHERE i.receipt_id = r.id) AS items_total_cents
            FROM receipts r JOIN stores s ON s.id = r.store_id
@@ -1769,6 +1769,7 @@ export default {
             return {
               id: r.id,
               purchase_date: r.purchase_date,
+              created_at: r.created_at,
               currency: r.currency,
               total_amount: fromCents(r.total_amount_cents),
               store_name: r.store_name,
