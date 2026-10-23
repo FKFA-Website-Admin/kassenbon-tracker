@@ -56,3 +56,59 @@ test("Linkprüfung: nur bekannte Anbieter, https, erwartetes Pfadformat", () => 
   assert.match(parseInvoiceUrl("kein link").error, /gültig/);
   assert.match(parseInvoiceUrl("https://live-backend.vectron.cloud.evil.com/consumer-api/v2/digital-invoice/857b3722-f4bb-4ba0-81ce-0c7357a9e057").error, /nicht unterstützt/);
 });
+
+test("Samuelson-Link (digitalerbon.net) wird erkannt und per Formular geladen", () => {
+  const ok = parseInvoiceUrl("https://digitalerbon.net/477D22/e67c92e3-3f2f-4fe7-9e52-1b18d48bd688");
+  assert.equal(ok.provider, "Samuelson");
+  assert.equal(ok.download, "form-post");
+  assert.equal(parseInvoiceUrl("https://live-backend.vectron.cloud/consumer-api/v2/digital-invoice/857b3722-f4bb-4ba0-81ce-0c7357a9e057").download, "get");
+  assert.match(parseInvoiceUrl("https://digitalerbon.net/admin").error, /Format/);
+  assert.match(parseInvoiceUrl("https://digitalerbon.net.evil.com/477D22/e67c92e3-3f2f-4fe7-9e52-1b18d48bd688").error, /nicht unterstützt/);
+});
+
+// Schrift mit Identity-H + ToUnicode (PDFsharp): Hex-Glyphcodes, jede Zeile einzeln positioniert.
+const CID_SAMPLE = `%PDF-1.4
+5 0 obj
+<< /Length 300 >>
+stream
+BT
+/F0 -1 Tf
+10 0 0 10 12.04 40 Tm
+0 0 Td <00250044>Tj
+ET
+BT
+/F0 -1 Tf
+10 0 0 10 12.04 20 Tm
+0 0 Td <0030004800030057>Tj
+ET
+BT
+/F0 -1 Tf
+10 0 0 10 60.2 20 Tm
+0 0 Td <0044>Tj
+ET
+endstream
+endobj
+15 0 obj
+<< /Length 200 >>
+stream
+begincmap
+2 beginbfrange
+<0025><0025><0042>
+<0044><0044><0061>
+endbfrange
+4 beginbfchar
+<0030><004D>
+<0048><0065>
+<0003><0020>
+<0057><0074>
+endbfchar
+endcmap
+endstream
+endobj
+`;
+
+test("CID-Schrift mit ToUnicode: Zeilen nach Position sortiert und ausgerichtet", async () => {
+  const text = await pdfToText(new TextEncoder().encode(CID_SAMPLE));
+  // y wächst nach unten (gespiegeltes Koordinatensystem): kleinere y-Werte stehen weiter oben
+  assert.deepEqual(text.split("\n"), ["  Me t    a", "  Ba"]);
+});

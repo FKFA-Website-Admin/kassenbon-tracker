@@ -1593,7 +1593,10 @@ export default {
         if (parsed.error) return err(parsed.error, 400);
         let res;
         try {
-          res = await fetch(parsed.url, { headers: { Accept: "application/pdf" }, redirect: "manual", signal: AbortSignal.timeout(15000) });
+          res =
+            parsed.download === "form-post"
+              ? await fetch(parsed.url, { method: "POST", headers: { Accept: "application/pdf", "Content-Type": "application/x-www-form-urlencoded" }, body: "download=TRUE", redirect: "manual", signal: AbortSignal.timeout(15000) })
+              : await fetch(parsed.url, { headers: { Accept: "application/pdf" }, redirect: "manual", signal: AbortSignal.timeout(15000) });
         } catch (e) {
           console.log("parse-link fetch failed:", e && e.message);
           return err("Der Bon konnte nicht abgerufen werden (Anbieter nicht erreichbar).", 502, String(e && e.message));

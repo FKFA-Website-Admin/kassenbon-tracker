@@ -132,7 +132,8 @@ Manche Läden bieten den Bon per QR-Code an. Im Tab „Erfassen" gibt es dafür 
 - **PDF oder Screenshot:** Mit „PDF oder Screenshot wählen" eine Datei aus Fotos/Dateien hochladen. PDFs mit
   Textebene (so wie digitale Bons sie liefern) werden direkt als Text gelesen; Screenshots laufen wie ein Foto
   durch die Bilderkennung.
-- **Unterstützt:** bisher Links von Vectron-Kassensystemen (`live-backend.vectron.cloud`). Bei anderen Anbietern
+- **Unterstützt:** Links von Vectron-Kassensystemen (`live-backend.vectron.cloud`) und von Samuelson-Kassensystemen
+  (`digitalerbon.net`, z. B. Bäckerei Braaker Mühle). Bei anderen Anbietern
   weist die App darauf hin; dann den Bon als PDF oder Screenshot hochladen. Weitere Anbieter lassen sich ergänzen.
 - **Datenschutz:** Weder der Link noch das PDF werden gespeichert – nur das, was du im Formular bestätigst.
   Ein gescanntes PDF ohne Textebene kann nicht gelesen werden; dafür den Screenshot-Weg nutzen.
@@ -932,7 +933,12 @@ muss ein https-Link sein; er läuft dann denselben Weg wie ein eingefügter Link
 PDF (Textoperatoren, WinAnsi-Zeichen wie €, ä, ü; ggf. Flate-komprimiert), das Textmodell ordnet ihn denselben
 Feldern zu wie beim Foto (`extractReceiptFromText`), danach laufen Klassifizierung und Packungsvorschlag gemeinsam
 (`enrichExtraction`). Links werden nur für Anbieter aus einer festen Liste abgerufen (`INVOICE_PROVIDERS`; Schutz
-davor, dass der Worker beliebige Adressen aufruft), ohne Weiterleitungen.
+davor, dass der Worker beliebige Adressen aufruft), ohne Weiterleitungen. Bei Samuelson (`digitalerbon.net`) ist
+der Link nur eine Seite mit „Download"-Knopf; der Worker sendet das Formular (`POST download=TRUE`) an dieselbe
+Adresse und erhält das PDF (`download: "form-post"` in der Anbieterliste). Dessen Schrift nutzt Identity-H mit
+ToUnicode-Tabelle und setzt jede Zeile einzeln per Koordinate: `pdftext.js` übersetzt die Hex-Glyphcodes über die
+CMap und setzt die Zeilen nach Position wieder zusammen (Spalten über die Zeichenbreite der Festbreitenschrift).
+Streams werden auch dann gelesen, wenn vor `endstream` ein Zeilenende ohne Datenbezug steht.
 
 ### Einkaufszettel → Plan (`computeShoppingPlan()`)
 
