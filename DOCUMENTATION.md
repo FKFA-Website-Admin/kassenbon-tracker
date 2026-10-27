@@ -82,11 +82,11 @@ Geschmackstests) und **Zuletzt erfasst** (die drei neuesten Bons, antippbar).
 
 1. **Foto**: Tippe auf „Bon fotografieren" im Tab „Erfassen". Achte auf gute
    Beleuchtung und dass der ganze Bon sichtbar ist.
-2. **Auslesen**: Nach der Aufnahme siehst du das Foto. Zwei Schaltflächen liegen
-   direkt oben **auf dem Foto**: das Pfeil-Symbol (anderes Foto aufnehmen) und
-   „Bon auslesen". Du musst also auch bei einem sehr langen Bon nicht nach unten
-   scrollen. Ein Tipp auf „Bon auslesen" schickt das Foto zur automatischen
-   Erkennung (das dauert ein paar Sekunden).
+2. **Auslesen**: Direkt nach der Aufnahme startet das Auslesen automatisch (das
+   dauert ein paar Sekunden) – ein zweiter Tipp ist nicht nötig. Das Foto bleibt
+   dabei sichtbar, mit zwei Schaltflächen **auf dem Foto**: dem Pfeil-Symbol
+   (anderes Foto aufnehmen) und „Bon auslesen". Letzterer ist nur noch zum
+   erneuten Versuch da, falls das Auslesen scheitert (z. B. kein Empfang).
 3. **Prüfen**: Markt, Kategorie, Datum, Artikel und Preise erscheinen in einem
    Formular. Die Erkennung ist gut, aber nicht perfekt — schau kurz drüber und
    korrigiere, was nicht stimmt. Marktkategorie und Artikelkategorien sind bereits
@@ -637,7 +637,7 @@ einsehbar.
 
 **„Der Bon konnte gerade nicht ausgelesen werden."** Erscheint, wenn die
 Erkennung fehlschlägt (meist eine kurze Verbindungsstörung). Das Foto ist nicht
-verloren — Verbindung prüfen und „Bon auslesen" erneut antippen.
+verloren — Verbindung prüfen und „Bon auslesen" erneut antippen (das Auslesen startet sonst automatisch nach der Aufnahme).
 
 **„Der Bon konnte gerade nicht gespeichert werden."** Erscheint beim Speichern.
 Wie beim Auslesen bleiben alle eingegebenen Daten im Formular erhalten — nichts

@@ -1377,6 +1377,9 @@ fileInput.addEventListener('change', async () => {
   fileLabel.style.display = 'none';
   previewWrap.style.display = 'block';
   btnParse.disabled = false;
+  // Kein zweiter Tipp nötig: das Auslesen startet gleich nach der Aufnahme. Der Knopf bleibt als
+  // „Erneut versuchen" sichtbar, falls es scheitert (z. B. kein Empfang).
+  btnParse.click();
 });
 
 function addItemRow(item) {
