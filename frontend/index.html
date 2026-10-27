@@ -2541,7 +2541,7 @@ function renderMarketsTable() {
 let productsSearchDebounce = null;
 document.getElementById('productsSearch').addEventListener('input', () => {
   clearTimeout(productsSearchDebounce);
-  productsSearchDebounce = setTimeout(refreshProductList, 300);
+  productsSearchDebounce = setTimeout(refreshProductList, 500);
 });
 
 // Zwei Sichten auf dieselbe Suche: „Preise & Märkte" (Wo kostet welche Variante wie viel?) und „Verwalten" (Namen, Marke,
@@ -2559,7 +2559,7 @@ document.querySelectorAll('#listModeSeg button').forEach((b) => b.addEventListen
 async function loadProductPrices() {
   const el = document.getElementById('productsPrices');
   const search = document.getElementById('productsSearch').value.trim();
-  if (!search) {
+  if (search.length < 2) {
     el.innerHTML = '<div class="card"><p class="card-hint">Suche ein Produkt (z. B. „Bio Honig", „Haferdrink", „Butter"), um zu sehen, in welchem Markt es welche Variante zu welchem Preis gibt. Die günstigste steht oben.</p></div>';
     return;
   }

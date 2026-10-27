@@ -1156,7 +1156,8 @@ Kassenbon-Tracker/
 │   ├── 0006_product_groups.sql
 │   ├── 0007_settings.sql
 │   ├── 0008_plan_items.sql
-│   └── 0009_import_id.sql
+│   ├── 0009_import_id.sql
+│   └── 0010_items_product_index.sql
 ├── worker/src/index.js     Die gesamte API (Routing + Logik)
 ├── worker/src/*.js         Reine Funktionen ohne Datenbank, mit Tests unter worker/test/:
 │                           pack.js (Packungen/Grundpreis), compare.js (Vergleichsstatus), optimize.js
@@ -1312,6 +1313,14 @@ neue App-Funktion und ohne `receipts` oder `items` anzufassen. Regeln und Ergebn
 
 ## Bekannte Betriebseigenheiten
 
+- **D1-Tageslimit (Free-Tarif): 5 Mio. gelesene Zeilen pro Tag** (Zähler setzt um 00:00 UTC zurück; Cloudflare warnt
+  per E-Mail bei 95 %). Darüber antwortet die API mit Fehlern. Am 27.10.2026 kam die Warnung, weil die Preissuche je
+  Treffer alle Bonpositionen zählte (`SELECT COUNT(*) FROM items WHERE product_id = …` ohne Index) und bei kurzen
+  Suchbegriffen bis zu 1,7 Mio. Zeilen je Abfrage las. Behoben durch den Index `idx_items_product_id` (Migration 0010),
+  eine Zählung ohne korrelierte Unterabfrage, mindestens 2 Zeichen und 500 ms Wartezeit bei der Suche. Regeln für neue
+  Abfragen: Spalten, nach denen gefiltert oder verknüpft wird, brauchen einen Index; keine korrelierten Unterabfragen
+  über `items` je Produkt; Aggregate einmal vorab bilden. Diagnose: `npx wrangler d1 insights kassenbon-tracker-db
+  --sort-by reads --limit 10` zeigt die Abfragen mit den meisten gelesenen Zeilen (`numberOfTimesRun`, `avgRowsRead`).
 - **Offline-Verhalten der App:** Der Service Worker liefert die App-Seite bei schlechtem Netz nach 4 Sekunden
   aus dem Zwischenspeicher. Mengen und Preise nutzen eine Warteschlange und Entwürfe im `localStorage`
   (Schlüssel `bonreader.queue.v1`, `bonreader.draft.q.v1`, `bonreader.draft.p.v1`) sowie einen Listen-Cache

@@ -2672,8 +2672,10 @@ export default {
         const prods = (
           await env.DB.prepare(
             `SELECT p.id, p.normalized_name, p.canonical_name, p.brand, p.category, p.package_size, p.package_unit, p.package_source, p.bio_status,
-                    (SELECT COUNT(*) FROM items i WHERE i.product_id = p.id) AS purchase_count
-             FROM products p WHERE ${conds.join(" AND ")} ORDER BY purchase_count DESC LIMIT 80`
+                    COALESCE(pc.n, 0) AS purchase_count
+             FROM products p
+             LEFT JOIN (SELECT product_id, COUNT(*) AS n FROM items GROUP BY product_id) pc ON pc.product_id = p.id
+             WHERE ${conds.join(" AND ")} ORDER BY purchase_count DESC LIMIT 80`
           )
             .bind(...binds)
             .all()
