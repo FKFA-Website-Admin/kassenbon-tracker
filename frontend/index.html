@@ -722,9 +722,16 @@
 
     <div id="prodView-list">
     <div class="card">
-      <input id="productsSearch" placeholder="Produkt suchen …">
+      <input id="productsSearch" placeholder="Produkt suchen, z. B. Bio Honig …">
+      <div class="seg" id="listModeSeg" style="margin-top:10px;">
+        <button type="button" data-mode="prices" class="active">Preise &amp; Märkte</button>
+        <button type="button" data-mode="manage">Verwalten</button>
+      </div>
     </div>
 
+    <div id="productsPrices"></div>
+
+    <div id="productsManage" style="display:none;">
     <div class="stat-tiles">
       <div class="stat-tile">
         <div class="label">Produkte</div>
@@ -739,6 +746,7 @@
     <div class="card">
       <p class="card-hint">Auf ein Produkt tippen, um Name, Marke oder Kategorie zu korrigieren.</p>
       <div id="productsResult"></div>
+    </div>
     </div>
     <div id="productEditWrap" style="display:none;"></div>
     </div>
@@ -2533,8 +2541,83 @@ function renderMarketsTable() {
 let productsSearchDebounce = null;
 document.getElementById('productsSearch').addEventListener('input', () => {
   clearTimeout(productsSearchDebounce);
-  productsSearchDebounce = setTimeout(loadProducts, 300);
+  productsSearchDebounce = setTimeout(refreshProductList, 300);
 });
+
+// Zwei Sichten auf dieselbe Suche: „Preise & Märkte" (Wo kostet welche Variante wie viel?) und „Verwalten" (Namen, Marke,
+// Kategorie, Bio korrigieren).
+let prodListMode = 'prices';
+function refreshProductList() {
+  document.querySelectorAll('#listModeSeg button').forEach((b) => b.classList.toggle('active', b.dataset.mode === prodListMode));
+  document.getElementById('productsPrices').style.display = prodListMode === 'prices' ? 'block' : 'none';
+  document.getElementById('productsManage').style.display = prodListMode === 'manage' ? 'block' : 'none';
+  document.getElementById('productEditWrap').style.display = 'none';
+  return prodListMode === 'prices' ? loadProductPrices() : loadProducts();
+}
+document.querySelectorAll('#listModeSeg button').forEach((b) => b.addEventListener('click', () => { prodListMode = b.dataset.mode; refreshProductList(); }));
+
+async function loadProductPrices() {
+  const el = document.getElementById('productsPrices');
+  const search = document.getElementById('productsSearch').value.trim();
+  if (!search) {
+    el.innerHTML = '<div class="card"><p class="card-hint">Suche ein Produkt (z. B. „Bio Honig", „Haferdrink", „Butter"), um zu sehen, in welchem Markt es welche Variante zu welchem Preis gibt. Die günstigste steht oben.</p></div>';
+    return;
+  }
+  el.innerHTML = '<div class="status"><span class="spinner"></span>Suche Preise …</div>';
+  try {
+    const data = await apiGet('/api/products/prices?search=' + encodeURIComponent(search));
+    renderProductPrices(data);
+  } catch (e) {
+    el.innerHTML = notice('warning', friendlyError('load', e));
+  }
+}
+
+function renderProductPrices(data) {
+  const el = document.getElementById('productsPrices');
+  const pts = data.points;
+  if (!data.products.length) { el.innerHTML = '<div class="card"><p class="muted">Keine Produkte gefunden.</p></div>'; return; }
+  if (!pts.length) { el.innerHTML = `<div class="card"><p class="muted">${data.products.length} Produkt${data.products.length === 1 ? '' : 'e'} gefunden, aber noch ohne Preis in einem Markt.</p></div>`; return; }
+  const groups = new Map();
+  const noBase = [];
+  for (const p of pts) {
+    if (p.base_price == null) { noBase.push(p); continue; }
+    if (!groups.has(p.base_unit)) groups.set(p.base_unit, []);
+    groups.get(p.base_unit).push(p);
+  }
+  const row = (p, best) => {
+    const pack = p.pack_qty ? `${String(p.pack_qty).replace('.', ',')} ${p.pack_unit}` : 'Menge unbekannt';
+    const src = p.source === 'bon' ? 'Bon' : 'im Markt erfasst';
+    const flags = [
+      best ? '<span class="badge badge-ok">günstigster</span>' : '',
+      p.bio === 'ja' ? '<span class="badge badge-accent">Bio</span>' : p.bio === 'vermutet' ? '<span class="badge badge-muted">Bio laut Name</span>' : '',
+      p.is_offer ? `<span class="badge badge-warning">${p.offer_expired ? 'Angebot abgelaufen' : 'Angebot'}</span>` : '',
+      p.stale ? `<span class="badge badge-muted">älter als ${data.stale_days} Tage</span>` : '',
+    ].filter(Boolean).join(' ');
+    const right = p.base_price != null
+      ? `${fmtMoney(p.base_price)}<div class="zt-sub">je ${escHtml(p.base_unit)}</div>`
+      : `${fmtMoney(p.price)}<div class="zt-sub">Packung</div>`;
+    return `<div class="zt-row price-hit" data-pid="${p.product_id}" style="cursor:pointer;${p.stale || p.offer_expired ? 'opacity:.7;' : ''}"><div><strong>${escHtml(p.store_name || 'Markt')}</strong> ${flags}<div>${escHtml(p.name)}${p.brand ? ` <span class="muted">· ${escHtml(p.brand)}</span>` : ''}</div><div class="zt-sub">${fmtMoney(p.price)} · ${escHtml(pack)} · Stand ${isoToDe(p.observed_at)} (${src})</div></div><div class="zt-price">${right}</div></div>`;
+  };
+  const order = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
+  let html = '';
+  for (const [unit, list] of order) {
+    list.sort((a, b) => a.base_price - b.base_price);
+    // Abgelaufene Angebote und alte Preise nach hinten, damit „günstigster" ein aktueller Preis ist.
+    const fresh = list.filter((p) => !p.stale && !p.offer_expired);
+    const old = list.filter((p) => p.stale || p.offer_expired);
+    const bestId = fresh.length ? fresh[0] : null;
+    html += `<div class="card"><h3>Preis je ${escHtml(unit)}</h3>${[...fresh, ...old].map((p) => row(p, p === bestId)).join('')}</div>`;
+  }
+  if (noBase.length) {
+    html += `<div class="card"><h3>Ohne Grundpreis</h3><p class="card-hint" style="margin-top:4px;">Packungsmenge noch nicht bestätigt – unter „Mengen" ergänzen, dann erscheint der Preis je kg/l.</p>${noBase.sort((a, b) => a.price - b.price).map((p) => row(p, false)).join('')}</div>`;
+  }
+  html += '<p class="card-hint" style="margin:6px 4px 0;">Letzter bekannter Preis je Markt und Produktvariante. Tippe auf einen Eintrag, um das Produkt zu bearbeiten.</p>';
+  el.innerHTML = html;
+  el.querySelectorAll('.price-hit').forEach((r) => r.addEventListener('click', () => {
+    const product = data.products.find((x) => String(x.id) === r.dataset.pid);
+    if (product) renderProductEditForm(product);
+  }));
+}
 
 async function loadProducts() {
   const el = document.getElementById('productsResult');
@@ -2642,7 +2725,7 @@ function renderProductEditForm(product) {
       wrap.style.display = 'none';
       wrap.innerHTML = '';
       showToast('Produkt aktualisiert.', 'success');
-      loadProducts();
+      refreshProductList();
     } catch (e) {
       showToast(friendlyError('save', e), 'danger');
       submitBtn.disabled = false;
@@ -3615,7 +3698,7 @@ function activateTab(id, parent, opts) {
   if (id === 'tab-receipts') loadReceiptsList();
   if (id === 'tab-analytics') loadAnalytics();
   if (id === 'tab-markets') loadMarkets();
-  if (id === 'tab-products') loadProducts();
+  if (id === 'tab-products') refreshProductList();
   if (id === 'tab-planning') loadPlanning().then(() => setPlanView(planViewCurrent));
 }
 function goTab(id, opts) {

@@ -2656,6 +2656,72 @@ export default {
         return json({ saved: seen.size });
       }
 
+      // GET /api/products/prices?search=bio honig — Preissuche: alle Treffer mit dem letzten bekannten Preis je Markt
+      // (Bon oder manuell), Grundpreis (€/kg, €/l, €/Stück) nur bei bestätigter Packungsmenge. Alle Suchwörter müssen
+      // vorkommen (Reihenfolge egal); „bio" passt auch auf Produkte mit Bio = ja.
+      if (method === "GET" && path === "/api/products/prices") {
+        const words = normalize(url.searchParams.get("search") || "").split(" ").filter(Boolean).slice(0, 5);
+        if (!words.length) return json({ products: [], points: [], stale_days: (await loadSettings(env)).stale_days });
+        const conds = [];
+        const binds = [];
+        for (const w of words) {
+          const like = `%${w}%`;
+          conds.push(`(p.normalized_name LIKE ? OR lower(p.canonical_name) LIKE ? OR lower(COALESCE(p.brand, '')) LIKE ?${w === "bio" ? " OR p.bio_status = 'ja'" : ""})`);
+          binds.push(like, like, like);
+        }
+        const prods = (
+          await env.DB.prepare(
+            `SELECT p.id, p.normalized_name, p.canonical_name, p.brand, p.category, p.package_size, p.package_unit, p.package_source, p.bio_status,
+                    (SELECT COUNT(*) FROM items i WHERE i.product_id = p.id) AS purchase_count
+             FROM products p WHERE ${conds.join(" AND ")} ORDER BY purchase_count DESC LIMIT 80`
+          )
+            .bind(...binds)
+            .all()
+        ).results;
+        const settings = await loadSettings(env);
+        const byId = new Map(prods.map((p) => [p.id, p]));
+        const pts = await loadPricePoints(env, prods.map((p) => p.id));
+        const today = new Date().toISOString().slice(0, 10);
+        const points = pts.map((pt) => {
+          const p = byId.get(pt.product_id);
+          const bp = pt.pack_ok ? basePrice(pt.price_cents, pt.pack_qty, pt.pack_unit) : null;
+          return {
+            product_id: pt.product_id,
+            name: p.canonical_name,
+            brand: p.brand,
+            bio: effectiveBio(p.bio_status, p.canonical_name, p.brand) || (bioSuggestion(p.canonical_name, p.brand) === "ja" ? "vermutet" : null),
+            store_id: pt.store_id,
+            store_name: pt.store_name,
+            price: fromCents(pt.price_cents),
+            pack_qty: pt.pack_qty,
+            pack_unit: pt.pack_unit,
+            base_price: bp ? bp.value : null,
+            base_unit: bp ? bp.unit : null,
+            observed_at: pt.observed_at,
+            source: pt.source,
+            is_offer: !!pt.is_offer,
+            offer_expired: !!pt.is_offer && !!pt.offer_until && pt.offer_until < today,
+            stale: isStale(pt.observed_at, new Date(), settings.stale_days),
+          };
+        });
+        return json({
+          stale_days: settings.stale_days,
+          products: prods.map((p) => ({
+            id: p.id,
+            normalized_name: p.normalized_name,
+            canonical_name: p.canonical_name,
+            brand: p.brand,
+            category: p.category,
+            package_size: p.package_size,
+            package_unit: p.package_unit,
+            package_source: p.package_source,
+            bio_status: p.bio_status,
+            bio_suggestion: p.bio_status ? null : bioSuggestion(p.canonical_name, p.brand),
+          })),
+          points,
+        });
+      }
+
       // GET /api/products — Produktverwaltung list: every canonical product with purchase
       // stats, searchable by name. Sorted by spend so the products that actually matter surface
       // first instead of an arbitrary 620-row dump.

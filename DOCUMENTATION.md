@@ -337,9 +337,19 @@ eher ein Ergänzungs- oder ein Haupteinkauf für mich?"
 **Ziel**: Alle jemals erfassten Artikel an einem Ort einsehen — und falsche
 Erkennungen korrigieren.
 
-**Aufbau**: Suchfeld, zwei Kennzahlenkarten (Anzahl Produkte, davon ohne Kategorie),
-darunter eine nach Ausgaben sortierte Liste. Ein Tipp auf ein Produkt öffnet ein
-Bearbeitungsformular für Anzeigename, Marke, Kategorie und Packungsgröße.
+**Aufbau**: Suchfeld mit zwei Sichten:
+
+- **Preise & Märkte** (Standard): Wo gibt es welche Variante zu welchem Preis? Die Suche findet alle Produkte, die
+  alle Suchwörter enthalten (Reihenfolge egal; „Bio Honig" findet auch „Honig Bio"; „bio" passt auch auf Produkte,
+  die als Bio markiert sind). Je Markt und Variante steht der letzte bekannte Preis (Bon oder im Markt erfasst) mit
+  Packung, Datum und **Grundpreis** (€/kg, €/l, €/Stück), nach Einheit gruppiert und nach Grundpreis sortiert; der
+  günstigste aktuelle Preis ist markiert. Angebote (auch abgelaufene) und Preise, die älter sind als die
+  eingestellten Tage, sind gekennzeichnet und werden nicht als „günstigster" geführt. Ist die Packungsmenge nicht
+  bestätigt, steht der Eintrag unter „Ohne Grundpreis" (Menge unter „Mengen" ergänzen). Ein Tipp öffnet das Produkt
+  zum Bearbeiten.
+- **Verwalten**: zwei Kennzahlenkarten (Anzahl Produkte, davon ohne Kategorie), darunter eine nach Ausgaben
+  sortierte Liste. Ein Tipp auf ein Produkt öffnet ein Bearbeitungsformular für Anzeigename, Marke, Kategorie und
+  Packungsgröße.
 
 **Wann solltest du hier korrigieren?** Die automatische Erkennung von Markennamen
 und Kategorien ist eine Schätzung, keine Garantie — wenn dir ein offensichtlich
@@ -996,6 +1006,7 @@ guten Namen nicht auf „esn designer bar" zurückstufen.
 | POST | `/api/stores/merge` | Markt zusammenführen |
 | GET | `/api/analytics/summary` · `monthly` · `stores` · `chains` · `store-categories` · `item-categories` · `products` | Auswertungen; Filter `from`, `to`, `store_id`, `store_category` (kommagetrennt = Mehrfachauswahl) |
 | GET | `/api/products` · PUT `/api/products/:id` | Produktverwaltung |
+| GET | `/api/products/prices?search=` | Preissuche: Treffer (alle Suchwörter) mit letztem Preis je Markt und Grundpreis |
 | GET | `/api/planning` | Stammartikel mit Kaufrhythmus und Status (Einkaufsplanung) |
 | GET | `/api/quantities/open` | Produkte ohne bestätigte Menge (`scope` = `active`, `recent`, `all`) mit Fortschritt |
 | POST | `/api/quantities/confirm` | Menge bestätigen; `remember` merkt sie als Standardpackung und überträgt sie |
