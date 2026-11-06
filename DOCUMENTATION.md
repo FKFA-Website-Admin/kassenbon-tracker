@@ -4,6 +4,10 @@ Kassenbons fotografieren, automatisch auslesen, auswerten. Dieses Dokument besch
 die App aus vier verschiedenen Blickwinkeln — such dir den Teil, der zu deinem
 Informationsbedarf passt.
 
+**Stand:** 06.11.2026 · Datenbank bis Migration 0010 · Code bis Commit „D1-Leselast der Preissuche".
+Für die Nutzung der Daten in anderen Anwendungen (z. B. Finanz-Überblick) siehe
+[Daten für andere Anwendungen nutzen](#daten-für-andere-anwendungen-nutzen) in Teil 3.
+
 ## Inhaltsverzeichnis
 
 - [Teil 1 — Für Anwender](#teil-1--für-anwender)
@@ -704,6 +708,12 @@ der sich gezielt nach günstigeren Bezugsquellen suchen lässt.
   Zusatzbesuch, Ansichten „Wenige Marktbesuche" / „Maximale Ersparnis", Listen zum Abhaken
 - Manuell erfasste Marktpreise ohne Bon (mit Verlauf, Angebot, Eigenmarken-Alternativen)
   und CSV-Export aller Preise mit Grundpreis
+- Digitale Bons per QR-Code, Link, PDF oder Screenshot (Vectron, Samuelson/digitalerbon.net); Auslesen startet
+  nach der Aufnahme automatisch
+- Einkaufszettel → Einkaufsplan: Zettel fotografieren (Handschrift) oder tippen, Produkte und Gruppen finden,
+  Märkte vergleichen, Alternativen (z. B. Hausmarke) und Marktempfehlung
+- Preissuche unter Produkte: wo gibt es welche Variante zu welchem Preis (mit Grundpreis)
+- Offline-Betrieb für Mengen und Marktpreise (Entwürfe, Warteschlange, Listen-Cache)
 - Installierbar als App (PWA) auf dem Smartphone
 
 ## Stand der Umsetzung
@@ -713,7 +723,10 @@ Datenkategorisierung, das Auswertungs-Dashboard, Markt- und Produktverwaltung, d
 Preis-Hinweis beim Speichern, die Einkaufsplanung sowie (V2, Lieferung 1) Packungsmengen,
 Mengen-Nachpflege und manuelle Marktpreise, (Lieferung 2) Vergleichsgruppen mit Bio- und
 Freigaberegeln, (Lieferung 3) optimierte Marktlisten, (Lieferung 4) dynamische Einkaufsempfehlung
-und neue Navigation. Der Plan steht in `docs/V2-Umsetzungskonzept.md`.
+und neue Navigation. Der Plan steht in `docs/V2-Umsetzungskonzept.md`. Danach kamen Direktimporte von
+Marktpreisen (ALDI, famila, REWE), digitale Bons (Vectron, Samuelson), Offline-Betrieb, der Einkaufszettel-Plan,
+die Preissuche und die Erfassungs-Uhrzeit in der Bon-Liste. **Offen** aus V2: Zusammenführen doppelter
+Produktvarianten per Weiterleitung (`products.merged_into_id`).
 
 **Bewusst zurückgestellt** (Datenbasis noch zu gering oder geringere Priorität):
 
@@ -723,7 +736,7 @@ und neue Navigation. Der Plan steht in `docs/V2-Umsetzungskonzept.md`.
 | Persönlicher Warenkorb-Vergleich | Baut auf demselben dünnen Datengrund auf |
 | Einkaufsverhalten-Dashboard (Wochentag, Groß-/Ergänzungseinkauf) | Noch nicht umgesetzt, geringere Priorität. Der „Wiederkaufrhythmus" aus dem Konzept ist als Einkaufsplanung umgesetzt. |
 | Kategorie-Zeitverlauf, Markt-Kategorie-Heatmap | Noch nicht umgesetzt |
-| Export (CSV/PDF) allgemein | Nur die Einkaufsliste ist als CSV/Text exportierbar; Auswertungen und Bons noch nicht |
+| Export (CSV/PDF) allgemein | Als CSV exportierbar sind die Einkaufsliste und alle Marktpreise (`/api/prices/export.csv`). Bons mit Positionen und Auswertungen gibt es nur über die API-Abfragen, nicht als Datei (siehe „Daten für andere Anwendungen nutzen"). |
 | Automatischer Online-Preisabruf | Bewusst nicht in der App: keine zuverlässige Preis-Schnittstelle, Preise hängen vom Standort ab. Stattdessen Suchlinks. |
 | Automatische Auffälligkeits-Hinweise („Getränke verursachen 27 % …") | Noch nicht umgesetzt |
 
@@ -735,7 +748,8 @@ umgesetzt wurde, um nicht auf eine noch zu dünne Datenbasis aufzusetzen.
 
 Die App läuft vollständig auf **Cloudflare** (Pages, Workers, D1, R2, Workers AI) —
 alles im Rahmen des kostenlosen Nutzungskontingents für den bisherigen, privaten
-Umfang. Es gibt keine weiteren externen Abhängigkeiten (kein separates
+Umfang (Workers-Free-Tarif; Observability bleibt kostenlos, es sind keine Workers-Logs aktiviert). Die engste Grenze ist
+das D1-Tageslimit von 5 Mio. gelesenen Zeilen (siehe „Bekannte Betriebseigenheiten"). Es gibt keine weiteren externen Abhängigkeiten (kein separates
 KI-Anbieter-Konto, kein Drittanbieter-Hosting).
 
 ## Datenschutz auf einen Blick
@@ -746,6 +760,7 @@ KI-Anbieter-Konto, kein Drittanbieter-Hosting).
 - Alle Daten liegen ausschließlich im eigenen Cloudflare-Konto.
 - Der **Quellcode** liegt in einem öffentlichen GitHub-Repository
   (`FKFA-Website-Admin/kassenbon-tracker`), damit andere die App nachbauen können.
+  Die API-Adresse steht im Frontend-Code (`const API` in `frontend/index.html`) und damit im öffentlichen Repository.
   Das Repository enthält keine Bon-Daten, Fotos oder Zugangsdaten — nur Code,
   Migrationen und Dokumentation. Exporte mit persönlichen Einkaufsdaten (Ordner
   `export/`) sind per `.gitignore` ausgeschlossen.
@@ -761,6 +776,9 @@ KI-Anbieter-Konto, kein Drittanbieter-Hosting).
   bestehen an mehreren Stellen in der App.
 - Marktübergreifende Preisvergleiche sind aktuell nur eingeschränkt aussagekräftig,
   da die meisten Einkäufe bei einem einzigen Hauptmarkt stattfinden.
+- Je Bon wird nur das **Kaufdatum** gespeichert, keine Uhrzeit des Einkaufs, keine Zahlungsart und keine
+  MwSt.-Beträge (die Erfassungszeit `created_at` gibt es, sie ist aber nicht die Kaufzeit).
+- Doppelte Produktvarianten (andere Schreibweise auf dem Bon) sind getrennte Produkte mit getrenntem Preisverlauf.
 
 ## Mögliche nächste Ausbaustufen
 
@@ -799,7 +817,9 @@ Der Worker bindet drei weitere Cloudflare-Dienste ein:
 
 ![Datenmodell](docs/diagrams/data-model.svg)
 
-Vier Tabellen:
+Tabellen (Stand Migration 0010): `stores`, `receipts`, `items`, `products`, `price_observations`, `audit_log`,
+`product_groups`, `product_group_members`, `settings`, `plan_items` (dazu die Cloudflare-eigene `d1_migrations`).
+Die Kern-Tabellen im Detail (die Grafik zeigt nur den Stand der ersten vier):
 
 **`stores`** — ein Markt/Geschäft. `normalized_name`/`normalized_address` dienen der
 Dublettenerkennung (Groß-/Kleinschreibung, Satzzeichen, ß/ss ignoriert).
@@ -808,7 +828,10 @@ als Dublette zusammengeführt wurde — die Zeile bleibt als Weiterleitung beste
 damit ein künftiger Scan mit derselben (falschen) Schreibweise automatisch beim
 richtigen Markt landet, statt die Dublette erneut anzulegen.
 
-**`receipts`** — ein Kassenbon. `total_amount_cents` ist der aufgedruckte
+**`receipts`** — ein Kassenbon. Spalten: `id`, `store_id`, `purchase_date` (Text `YYYY-MM-DD`, kann `NULL` sein),
+`currency` (Standard `EUR`), `total_amount_cents` (kann `NULL` sein), `created_at`/`updated_at` (UTC,
+`YYYY-MM-DD HH:MM:SS`; `created_at` = Zeitpunkt der Erfassung, nicht des Einkaufs), `raw_extraction` (die rohe
+Antwort der Bilderkennung als JSON-Text) und `r2_key`. `total_amount_cents` ist der aufgedruckte
 Gesamtbetrag (nicht die Summe der Positionen — diese Unterscheidung ist bewusst,
 siehe unten). `r2_key` existiert als Spalte, ist aber seit der Foto-Politik immer
 `NULL`.
@@ -864,9 +887,13 @@ normalisiertem Artikeltext. Enthält bereinigten Anzeigenamen, Marke, Kategorie 
 optional Packungsgröße/-einheit (per Regex aus dem Artikeltext erkannt, niemals
 geraten).
 
+**Indizes** (Migrationen 0001, 0005, 0009, 0010): `receipts(store_id)`, `receipts(purchase_date)`, `items(receipt_id)`,
+`items(normalized_name)`, `items(product_id)`, `price_observations(store_id, product_id, observed_at)`,
+`price_observations(product_id)`, `product_group_members(group_id)`, eindeutig `price_observations(import_id)`.
+
 **Geldbeträge** werden durchgehend als Integer in Cent gespeichert
 (`total_amount_cents`, `unit_price_cents`, …) und erst zur Anzeige in Euro
-umgerechnet — vermeidet Float-Rundungsfehler bei Summen.
+umgerechnet — vermeidet Float-Rundungsfehler bei Summen. Die API liefert Euro als Dezimalzahl (`total_amount: 12.47`).
 
 ## Kernprozesse
 
@@ -1025,6 +1052,64 @@ guten Namen nicht auf „esn designer bar" zurückstufen.
 | PUT / DELETE | `/api/groups/:id/members/:productId` | Variante aufnehmen / Freigabe ändern / entfernen |
 | GET | `/api/prices/export.csv` | Alle Preispunkte mit Grundpreis, Bio, Quelle, Datum |
 
+## Daten für andere Anwendungen nutzen
+
+Dieser Abschnitt beantwortet, ob und wie die erfassten Bons in einer anderen Anwendung (z. B. einem
+Finanz-Überblick) verwendet werden können.
+
+### Welche Angaben gibt es?
+
+| Für eine Finanz-Übersicht gebraucht | Vorhanden? | Feld in der API |
+|---|---|---|
+| Belegdatum | ja (1 von 247 Bons ohne Datum) | `purchase_date`, `YYYY-MM-DD` |
+| Uhrzeit des Einkaufs | **nein** | nur Erfassungszeit `created_at` (UTC) |
+| Gesamtbetrag | ja | `total_amount` in Euro (aufgedruckter Betrag nach Rabatt/Pfand), `currency` = `EUR` |
+| Händler | ja | `store.name`, `store.address`, `store.chain_name` (nur im Detail) |
+| Ausgabenart | ja, grob | `store.category`: Supermarkt, Bäckerei, Restaurant, Café, Baumarkt, Drogerie, Tankstelle, Sonstiges |
+| Warenkategorie je Position | nur Supermarkt/Bäckerei | `items[].category` (Lebensmittel-Kategorien) |
+| Einzelpositionen | ja | `items[]`: `name`, `quantity`, `unit_price`, `total_price`, `item_type` (`product`, `discount`, `coupon`, `deposit`, `deposit_return`, `subtotal`, `fee`, `unknown`) |
+| Zahlungsart / Konto / Karte | **nein** | wird weder gelesen noch gespeichert |
+| MwSt.-Beträge | **nein** | – |
+| Beleg-Kennung | ja, lokal | `id` (fortlaufend, nur in dieser Datenbank eindeutig) |
+| Foto/PDF des Belegs | **nein** | wird bewusst nicht gespeichert |
+
+### Wie kommt man an die Daten?
+
+- **Zugang:** JSON über HTTPS von der Worker-Adresse der App, **ohne Anmeldung**; CORS ist offen
+  (`Access-Control-Allow-Origin: *`), ein Browser-Skript oder eine andere Web-App kann also direkt abrufen.
+- **Liste:** `GET /api/receipts?limit=200&offset=0&sort=date_asc` (optional `from`, `to` als `YYYY-MM-DD`, `store_id`).
+  Antwort `{ receipts: [...], total }`; je Eintrag `id`, `purchase_date`, `created_at`, `currency`, `total_amount`,
+  `store_name`, `store_category`, `item_count`, `has_date`, `amount_mismatch` (Abweichung Betrag ↔ Positionssumme in Euro oder `null`).
+  Höchstens 200 je Abruf, danach über `offset` blättern. Die Liste enthält **keine** `store_id` und keine Positionen.
+- **Detail:** `GET /api/receipts/:id` → `{ receipt: { id, store{…}, purchase_date, currency, total_amount, created_at, updated_at, items[…] } }`.
+- **Stammdaten:** `GET /api/stores` (Märkte ohne zusammengeführte Dubletten: `id`, `name`, Anzeigename `label`, `address`, `category`, `receipt_count`, `total_amount`; der Kettenname fehlt dort).
+- **Fertige Summen:** `GET /api/analytics/summary|monthly|stores|chains|store-categories|item-categories|top-products|products`
+  mit den Filtern `from`, `to`, `store_id`, `store_category`.
+- **Datei-Export:** nur `GET /api/prices/export.csv` (Marktpreise), kein CSV der Bons.
+
+### Einschränkungen und Hinweise für die Anbindung
+
+- **Kein Sammelabruf der Bons mit Positionen:** Ein vollständiger Abgleich braucht 1 Listenabruf je 200 Bons plus 1 Detailabruf
+  je Bon (aktuell 247 Bons ≈ 250 Abrufe). Für die Finanz-App genügt meist die Liste (Datum, Betrag, Markt, Kategorie).
+- **Änderungen und Löschungen sind nicht erkennbar:** Bons lassen sich nachträglich ändern (`PUT`) oder löschen (`DELETE`);
+  die Liste liefert kein `updated_at`. Die Finanz-App sollte daher regelmäßig komplett neu abgleichen (`total` und `id`s
+  vergleichen) statt nur „neue seit …" zu holen.
+- **Plausibilität der Daten:** Datum und Betrag stammen aus einer KI-gestützten Erkennung und werden vor dem Speichern
+  von Hand geprüft; trotzdem gibt es Ausreißer (aktuell zwei Bons mit Jahr 2020 und einen ohne Datum). Beträge mit
+  `amount_mismatch ≠ null` sind besonders prüfenswert. Ein Bon ist ein Beleg, keine Kontobuchung: Zahlungen ohne Bon
+  (Überweisungen, Bargeld ohne Beleg) fehlen, ebenso die Zuordnung zu einem Konto.
+- **Geldbeträge:** in der API Euro (Dezimalzahl), in der Datenbank Cent (Integer). Ein Bon kann `total_amount = null`
+  haben, wenn der Betrag nicht erkannt wurde.
+- **Kontingent:** Der Free-Tarif erlaubt 5 Mio. gelesene D1-Zeilen pro Tag. Ein vollständiger Abgleich liegt weit darunter;
+  nicht im Minutentakt abrufen.
+- **Sicherheit:** Die API hat keinen Zugriffsschutz, und ihre Adresse steht im Frontend-Code des öffentlichen
+  Repositories. Wer sie kennt, kann alle Bons lesen und ändern. Vor einer Anbindung weiterer Anwendungen oder dem
+  Zusammenführen mit Finanzdaten sollte ein Schutz ergänzt werden (z. B. ein geheimer Header-Wert im Worker oder
+  Cloudflare Access). Das ist noch nicht umgesetzt.
+- **Fehlende Funktionen (denkbar, nicht umgesetzt):** ein Sammel-Export `GET /api/export/receipts` (Bons + Positionen,
+  JSON/CSV, mit `updated_at`, `store_id` und Kettenname), Zahlungsart und Kaufuhrzeit als zusätzliche Felder beim
+  Erfassen.
+
 ## Frontend-Architektur
 
 Eine einzelne HTML-Datei (`frontend/index.html`), fünf Bereiche in der unteren
@@ -1123,6 +1208,12 @@ schema-gebundenes JSON ca. 7× langsamer und brach bei echten Mehrpositions-Bons
 Prompt-Anweisung verlangt und die Antwort defensiv geparst (Markdown-Zäune
 entfernen, ersten `{` bis letzten `}` extrahieren).
 
+**Einsatzstellen** (alle mit demselben Modell, alle ohne Speicherung der Eingabe): Bild-Erkennung des Bons
+(`extractReceipt`), Texterkennung digitaler Bons aus dem PDF-Text (`extractReceiptFromText`), Klassifizierung und
+Produktnamen (`enrichExtraction`), Handschrift des Einkaufszettels (`readShoppingList`) und – nur als Rückfall, wenn
+die deterministische Zuordnung nichts findet – die Zuordnung einer Zettelzeile zu einer Vergleichsgruppe
+(`llmMatchGroups`).
+
 **Bekannte Schwäche**: Bei der ersten Version der Produkt-Kanonisierung übersetzte
 das Modell gelegentlich deutsche Wörter ins Englische („Sahne" → „Cream"). Nach
 Anpassung des Prompts (explizites Verbot der Übersetzung) und einem erneuten Durchlauf
@@ -1168,7 +1259,8 @@ Kassenbon-Tracker/
 │   ├── sw.js                 Service Worker
 │   └── icons/                 App-Icons (inkl. maskable)
 ├── upload/                  Referenzdokumente (Design-Guide, Fachkonzept, Logos)
-├── docs/                    Diagramme und Word-Export dieser Dokumentation
+├── docs/                    Diagramme, V2-Konzept und Word-Export (Stand 14.10.2026, nicht mitgepflegt;
+│                            maßgeblich ist DOCUMENTATION.md; ebenso Kassenbon-App-Doku.zip im Wurzelordner)
 ├── DOCUMENTATION.md         Diese Dokumentation (Quelle)
 └── export/                  Persönliche Exporte (CSV) — per .gitignore ausgeschlossen
 ```
@@ -1255,7 +1347,8 @@ echten Daten.
 |---|---|
 | Worker deployen | `npx wrangler deploy` |
 | Frontend deployen | `npx wrangler pages deploy frontend --project-name=kassenbon-tracker --branch=main` |
-| Migration anwenden | `npx wrangler d1 migrations apply kassenbon-tracker-db --remote` |
+| Migration anwenden | `npx wrangler d1 migrations apply kassenbon-tracker-db --remote` (Migration 0010 wurde per `execute --file` angewendet und danach in `d1_migrations` nachgetragen) |
+| Langsame/teure Abfragen finden | `npx wrangler d1 insights kassenbon-tracker-db --sort-by reads --limit 10` |
 | SQL-Abfrage direkt ausführen | `npx wrangler d1 execute kassenbon-tracker-db --remote --command "SELECT …"` |
 | SQL-Datei ausführen | `npx wrangler d1 execute kassenbon-tracker-db --remote --file datei.sql` |
 | R2-Objekt löschen | `npx wrangler r2 object delete kassenbon-tracker-photos/<key> --remote` |
