@@ -4,3 +4,4 @@ node_modules/
 receipts/
 ~$*
 export/
+.dev.vars

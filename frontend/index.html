@@ -1150,12 +1150,62 @@ function renderQtyHint(n) {
   });
 }
 
+// ---------- Zugangsschlüssel ----------
+// Die API verlangt einen geheimen Schlüssel (Header X-Access-Key). Er wird einmal je Gerät eingegeben und nur im
+// localStorage dieses Browsers gespeichert – nie im Code. Lehnt der Server ihn ab (401), fragt die App erneut nach.
+const ACCESS_KEY_STORAGE = 'bonreader.accesskey.v1';
+function getAccessKey() {
+  try { return localStorage.getItem(ACCESS_KEY_STORAGE) || ''; } catch (_) { return ''; }
+}
+let accessKeyPrompt = null;
+function askAccessKey(wasRejected) {
+  if (accessKeyPrompt) return accessKeyPrompt;
+  accessKeyPrompt = new Promise((resolve) => {
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;';
+    wrap.innerHTML = `<form class="card" style="max-width:420px;width:100%;margin:0;">
+      <h3>Zugangsschlüssel</h3>
+      <p class="card-hint" style="margin-top:6px;">${wasRejected ? 'Der Schlüssel wurde nicht akzeptiert. ' : ''}Diese App ist geschützt. Gib den Zugangsschlüssel einmal für dieses Gerät ein.</p>
+      <input type="password" id="accessKeyInput" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Zugangsschlüssel" style="margin-top:10px;">
+      <button type="submit" class="primary" style="margin-top:10px;">Speichern</button>
+    </form>`;
+    document.body.appendChild(wrap);
+    const input = wrap.querySelector('input');
+    input.focus();
+    wrap.querySelector('form').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const v = input.value.trim();
+      if (!v) return;
+      try { localStorage.setItem(ACCESS_KEY_STORAGE, v); } catch (_) {}
+      wrap.remove();
+      accessKeyPrompt = null;
+      resolve(v);
+    });
+  });
+  return accessKeyPrompt;
+}
+// Wie fetch(API + path), aber mit Schlüssel; bei 401 einmal nachfragen und wiederholen.
+async function apiFetch(path, init = {}) {
+  const run = (opts) => {
+    const key = getAccessKey();
+    return fetch(API + path, { ...opts, headers: { ...(opts.headers || {}), ...(key ? { 'X-Access-Key': key } : {}) } });
+  };
+  let r = await run(init);
+  if (r.status === 401) {
+    await askAccessKey(!!getAccessKey());
+    const { signal, ...retry } = init; // die Wartezeit der Eingabe soll die Zeitüberschreitung nicht auslösen
+    r = await run(retry);
+    if (r.status === 401) { try { localStorage.removeItem(ACCESS_KEY_STORAGE); } catch (_) {} }
+  }
+  return r;
+}
+
 async function apiGet(path) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 20000); // schwaches Netz: nicht ewig warten
   let r;
   try {
-    r = await fetch(API + path, { signal: ctrl.signal });
+    r = await apiFetch(path, { signal: ctrl.signal });
   } finally {
     clearTimeout(timer);
   }
@@ -1163,7 +1213,7 @@ async function apiGet(path) {
   return r.json();
 }
 async function apiSend(method, path, body) {
-  const r = await fetch(API + path, {
+  const r = await apiFetch(path, {
     method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -1173,7 +1223,7 @@ async function apiSend(method, path, body) {
   return r.json();
 }
 async function apiDelete(path) {
-  const r = await fetch(API + path, { method: 'DELETE' });
+  const r = await apiFetch(path, { method: 'DELETE' });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
 }
 
@@ -1205,8 +1255,12 @@ async function rawSend(method, path, body) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), SEND_TIMEOUT_MS);
   try {
-    const r = await fetch(API + path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+    const r = await apiFetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal });
+    if (!r.ok) {
+      const e = new Error((await r.json().catch(() => ({}))).error || r.statusText);
+      e.authError = r.status === 401; // falscher/fehlender Schlüssel: Eintrag behalten, nicht verwerfen
+      throw e;
+    }
     return r.status === 204 ? null : await r.json();
   } finally {
     clearTimeout(timer);
@@ -1242,7 +1296,7 @@ async function flushQueue(manual) {
         q = loadQueue().filter((x) => x.id !== item.id);
         saveQueue(q);
       } catch (e) {
-        if (isNetworkError(e)) break; // weiter warten
+        if (isNetworkError(e) || e.authError) break; // weiter warten (kein Empfang bzw. Schlüssel fehlt)
         // Der Server hat den Eintrag abgelehnt: aus der Warteschlange nehmen und merken.
         const failed = lsGet(QUEUE_FAILED_KEY, []);
         failed.push({ label: item.label, error: String(e.message || e), at: new Date().toISOString() });
@@ -1307,7 +1361,7 @@ function setDraft(key, id, val) {
 // POST /api/receipts warns with 409 if a receipt already exists for the same store+date.
 // Ask the user once; if they confirm, resend with confirm_duplicate: true to save anyway.
 async function saveReceiptWithDuplicateCheck(payload) {
-  const r = await fetch(API + '/api/receipts', {
+  const r = await apiFetch('/api/receipts', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -3281,7 +3335,7 @@ document.getElementById('qtyList').addEventListener('click', async (ev) => {
 
 document.getElementById('btnPriceCsv').addEventListener('click', async () => {
   try {
-    const r = await fetch(API + '/api/prices/export.csv');
+    const r = await apiFetch('/api/prices/export.csv');
     if (!r.ok) throw new Error(r.statusText);
     const blob = await r.blob();
     const a = document.createElement('a');

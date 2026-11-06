@@ -7,8 +7,27 @@ import { pdfToText, parseInvoiceUrl } from "./pdftext.js";
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Allow-Headers": "Content-Type, X-Access-Key, Authorization",
 };
+
+// Zugriffsschutz: geheimer Schlüssel im Header `X-Access-Key` (oder `Authorization: Bearer …`).
+// APP_KEY = voller Zugriff (die App selbst), READ_KEY = nur lesend (GET), z. B. für ein Finanz-Dashboard.
+// Beide sind Worker-Secrets (`wrangler secret put`), nie im Code. Fehlt APP_KEY, wird alles abgelehnt.
+async function sha256(s) {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+}
+async function keyMatches(given, expected) {
+  if (!given || !expected) return false;
+  const [a, b] = await Promise.all([sha256(given), sha256(expected)]);
+  return crypto.subtle.timingSafeEqual(a, b); // gleiche Länge (Hash), zeitkonstanter Vergleich
+}
+async function authorize(request, env) {
+  const bearer = /^Bearer\s+(.+)$/i.exec(request.headers.get("Authorization") || "");
+  const given = request.headers.get("X-Access-Key") || (bearer ? bearer[1].trim() : "");
+  if (await keyMatches(given, env.APP_KEY)) return "full";
+  if (await keyMatches(given, env.READ_KEY)) return "read";
+  return null;
+}
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -1574,6 +1593,10 @@ export default {
     if (method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS });
     }
+
+    const access = await authorize(request, env);
+    if (!access) return err("Zugriff verweigert: Zugangsschlüssel fehlt oder ist falsch.", 401);
+    if (access === "read" && method !== "GET") return err("Dieser Schlüssel erlaubt nur lesenden Zugriff.", 403);
 
     try {
       // POST /api/receipts/parse — Phase 1: extract only, no persistence

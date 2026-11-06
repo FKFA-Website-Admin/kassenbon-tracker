@@ -644,6 +644,11 @@ lassen sich anpassen.
 
 ## Was tun, wenn etwas nicht funktioniert
 
+**Ein Fenster „Zugangsschlüssel" erscheint.** Die App ist geschützt. Gib den Zugangsschlüssel (`APP_KEY`) einmal je Gerät
+ein; er steht in der Datei `export/ACCESS_KEYS.txt` auf dem Rechner, auf dem die App verwaltet wird. Erscheint das Fenster
+erneut mit „nicht akzeptiert", ist der Schlüssel falsch oder wurde ersetzt. Eingaben aus dem Markt ohne Empfang bleiben auf
+dem Gerät und werden nach der Eingabe gesendet.
+
 **„Du bist offline"-Banner erscheint.** Neue Bons lassen sich erst wieder erfassen,
 sobald die Verbindung zurück ist — das Auslesen braucht eine Verbindung zum
 Server. Bereits gespeicherte Bons und Auswertungen bleiben in der Zwischenzeit
@@ -764,10 +769,11 @@ KI-Anbieter-Konto, kein Drittanbieter-Hosting).
   Das Repository enthält keine Bon-Daten, Fotos oder Zugangsdaten — nur Code,
   Migrationen und Dokumentation. Exporte mit persönlichen Einkaufsdaten (Ordner
   `export/`) sind per `.gitignore` ausgeschlossen.
-- **Kein Mehrbenutzer-Zugriffsschutz**: Die App hat keine Anmeldung — wer die
-  App-Adresse kennt, hat vollen Zugriff. Das ist für den aktuellen, rein privaten
-  Einsatz bewusst in Kauf genommen, nicht für einen Einsatz mit mehreren Personen
-  oder sensibleren Daten geeignet.
+- **Zugriffsschutz per Zugangsschlüssel** (seit 06.11.2026): Die API antwortet nur, wenn ein geheimer Schlüssel im
+  Header mitgeschickt wird (`X-Access-Key` oder `Authorization: Bearer`). Die App fragt ihn einmal je Gerät ab und
+  merkt ihn sich im Browser. Es gibt zwei Schlüssel: `APP_KEY` (voller Zugriff, nur für die App) und `READ_KEY`
+  (nur Lesen, für andere Anwendungen). Es gibt weiterhin keine Benutzerkonten – wer den Schlüssel hat, hat den
+  jeweiligen Zugriff. Das ist für den privaten Einsatz gedacht, nicht für mehrere Personen mit unterschiedlichen Rechten.
 
 ## Bekannte Grenzen
 
@@ -1075,8 +1081,12 @@ Finanz-Überblick) verwendet werden können.
 
 ### Wie kommt man an die Daten?
 
-- **Zugang:** JSON über HTTPS von der Worker-Adresse der App, **ohne Anmeldung**; CORS ist offen
-  (`Access-Control-Allow-Origin: *`), ein Browser-Skript oder eine andere Web-App kann also direkt abrufen.
+- **Zugang:** JSON über HTTPS von der Worker-Adresse der App. Jeder Abruf braucht einen **Zugangsschlüssel** im Header
+  `X-Access-Key: <Schlüssel>` oder `Authorization: Bearer <Schlüssel>`. Für andere Anwendungen den **`READ_KEY`**
+  verwenden: er erlaubt nur `GET` (jede andere Methode antwortet mit 403), die Anwendung kann also nichts ändern oder
+  löschen. Ohne oder mit falschem Schlüssel kommt `401`. Der Schlüssel gehört in den Server-Teil der Anwendung (nicht in
+  Code, der im Browser läuft und öffentlich einsehbar ist). CORS bleibt offen (`Access-Control-Allow-Origin: *`),
+  der Schutz liegt allein im Schlüssel. Abruf-Beispiel: `curl -H "X-Access-Key: $READ_KEY" "<Worker-Adresse>/api/receipts?limit=200"`.
 - **Liste:** `GET /api/receipts?limit=200&offset=0&sort=date_asc` (optional `from`, `to` als `YYYY-MM-DD`, `store_id`).
   Antwort `{ receipts: [...], total }`; je Eintrag `id`, `purchase_date`, `created_at`, `currency`, `total_amount`,
   `store_name`, `store_category`, `item_count`, `has_date`, `amount_mismatch` (Abweichung Betrag ↔ Positionssumme in Euro oder `null`).
@@ -1102,10 +1112,10 @@ Finanz-Überblick) verwendet werden können.
   haben, wenn der Betrag nicht erkannt wurde.
 - **Kontingent:** Der Free-Tarif erlaubt 5 Mio. gelesene D1-Zeilen pro Tag. Ein vollständiger Abgleich liegt weit darunter;
   nicht im Minutentakt abrufen.
-- **Sicherheit:** Die API hat keinen Zugriffsschutz, und ihre Adresse steht im Frontend-Code des öffentlichen
-  Repositories. Wer sie kennt, kann alle Bons lesen und ändern. Vor einer Anbindung weiterer Anwendungen oder dem
-  Zusammenführen mit Finanzdaten sollte ein Schutz ergänzt werden (z. B. ein geheimer Header-Wert im Worker oder
-  Cloudflare Access). Das ist noch nicht umgesetzt.
+- **Sicherheit:** Die Adresse der API steht im Frontend-Code des öffentlichen Repositories, die Daten sind aber durch die
+  Zugangsschlüssel geschützt (siehe oben). Die Schlüssel stehen weder im Code noch im Repository: im Worker als Secrets
+  (`APP_KEY`, `READ_KEY`), in der App nur im Browser des jeweiligen Geräts, lokal in `export/ACCESS_KEYS.txt`
+  (per `.gitignore` ausgeschlossen). Wer einen Schlüssel verliert oder weitergegeben hat, ersetzt ihn (Teil 4, „Zugangsschlüssel").
 - **Fehlende Funktionen (denkbar, nicht umgesetzt):** ein Sammel-Export `GET /api/export/receipts` (Bons + Positionen,
   JSON/CSV, mit `updated_at`, `store_id` und Kettenname), Zahlungsart und Kaufuhrzeit als zusätzliche Felder beim
   Erfassen.
@@ -1223,10 +1233,16 @@ Anpassung des Prompts (explizites Verbot der Übersetzung) und einem erneuten Du
 
 - Keine Secrets im Repository — `wrangler.toml` enthält nur Ressourcen-Bezeichner
   (D1-Datenbank-ID, R2-Bucket-Name), keine Zugangsdaten.
-- CORS ist offen (`Access-Control-Allow-Origin: *`), passend zu einer App ohne
-  Authentifizierung — kein zusätzlicher Schutzmechanismus vorhanden.
-- Keine Anmeldung/kein Nutzerkonto — bewusste Entscheidung für den privaten
-  Charakter der App (siehe Teil 2, „Bekannte Grenzen").
+- **Zugangsschlüssel statt Benutzerkonten:** `authorize()` in `worker/src/index.js` prüft bei jedem Aufruf (außer der
+  CORS-Vorabfrage `OPTIONS`) den Header `X-Access-Key` bzw. `Authorization: Bearer` gegen die Worker-Secrets `APP_KEY`
+  (voller Zugriff) und `READ_KEY` (nur `GET`). Verglichen wird über SHA-256 mit `crypto.subtle.timingSafeEqual`
+  (zeitkonstant). Fehlt `APP_KEY`, lehnt der Worker alles mit 401 ab (fail closed); falscher Methodentyp mit
+  `READ_KEY` → 403. Die App (`apiFetch` in `frontend/index.html`) hängt den im `localStorage`
+  (`bonreader.accesskey.v1`) gespeicherten Schlüssel an jeden Aufruf, fragt bei 401 über ein Eingabefenster nach und
+  wiederholt den Aufruf; Einträge der Offline-Warteschlange bleiben bei fehlendem Schlüssel erhalten.
+- CORS ist offen (`Access-Control-Allow-Origin: *`; erlaubte Header `Content-Type, X-Access-Key, Authorization`). Das ist
+  unkritisch, solange der Schlüssel geheim bleibt; der Schutz liegt im Schlüssel, nicht in der Herkunft.
+- Keine Benutzerkonten – bewusste Entscheidung für den privaten Charakter der App (siehe Teil 2, „Bekannte Grenzen").
 
 ---
 
@@ -1275,6 +1291,29 @@ wrangler login            # einmalig, verbindet mit dem Cloudflare-Konto
 
 Es gibt keine lokalen `npm`-Abhängigkeiten im Projekt selbst (kein Build-Step,
 keine Frontend-Bibliotheken) — `wrangler` ist das einzige benötigte Werkzeug.
+
+### Zugangsschlüssel für die App und für andere Anwendungen
+
+Die API ist durch zwei geheime Schlüssel geschützt (Worker-Secrets, nicht im Repository):
+
+| Secret | Zweck | Rechte |
+|---|---|---|
+| `APP_KEY` | Bon-Reader-App auf den eigenen Geräten | alle Methoden |
+| `READ_KEY` | andere Anwendungen (z. B. Finanz-Überblick) | nur `GET` |
+
+Schlüssel erzeugen und setzen (Wert wird beim Eingeben nicht angezeigt oder gespeichert; zufällig, mindestens 32 Zeichen):
+
+```
+python -c "import secrets; print(secrets.token_urlsafe(24))"
+npx wrangler secret put APP_KEY
+npx wrangler secret put READ_KEY
+npx wrangler secret list
+```
+
+Ein Secret zu ersetzen sperrt sofort alle Geräte mit dem alten Schlüssel; sie fragen beim nächsten Aufruf neu. Lokale
+Entwicklung (`wrangler dev`): die Schlüssel in eine Datei `.dev.vars` schreiben (`APP_KEY=…`, `READ_KEY=…`, per
+`.gitignore` ausgeschlossen). Die aktuellen Schlüssel liegen in `export/ACCESS_KEYS.txt` (nur lokal, nicht im Repository,
+nicht weitergeben). Prüfung: ohne Schlüssel → 401, `READ_KEY` mit `POST`/`PUT`/`DELETE` → 403, `READ_KEY` mit `GET` → 200.
 
 ### Zugangsdaten: Token oder Anmeldung
 
