@@ -137,7 +137,7 @@ Manche Läden bieten den Bon per QR-Code an. Im Tab „Erfassen" gibt es dafür 
   Textebene (so wie digitale Bons sie liefern) werden direkt als Text gelesen; Screenshots laufen wie ein Foto
   durch die Bilderkennung.
 - **Unterstützt:** Links von Vectron-Kassensystemen (`live-backend.vectron.cloud`) und von Samuelson-Kassensystemen
-  (`digitalerbon.net`, z. B. Bäckerei Braaker Mühle). Bei anderen Anbietern
+  (`digitalerbon.net`, z. B. Bäckerei Braaker Mühle) sowie EDEKA-e-Bons (`edeka.e-receipts.io`). Bei anderen Anbietern
   weist die App darauf hin; dann den Bon als PDF oder Screenshot hochladen. Weitere Anbieter lassen sich ergänzen.
 - **Datenschutz:** Weder der Link noch das PDF werden gespeichert – nur das, was du im Formular bestätigst.
   Ein gescanntes PDF ohne Textebene kann nicht gelesen werden; dafür den Screenshot-Weg nutzen.
@@ -981,7 +981,12 @@ der Link nur eine Seite mit „Download"-Knopf; der Worker sendet das Formular (
 Adresse und erhält das PDF (`download: "form-post"` in der Anbieterliste). Dessen Schrift nutzt Identity-H mit
 ToUnicode-Tabelle und setzt jede Zeile einzeln per Koordinate: `pdftext.js` übersetzt die Hex-Glyphcodes über die
 CMap und setzt die Zeilen nach Position wieder zusammen (Spalten über die Zeichenbreite der Festbreitenschrift).
-Streams werden auch dann gelesen, wenn vor `endstream` ein Zeilenende ohne Datenbezug steht.
+Streams werden auch dann gelesen, wenn vor `endstream` ein Zeilenende ohne Datenbezug steht. Der EDEKA-e-Bon
+(`edeka.e-receipts.io/api/v1/transaction/getPosLogPdf/<Hex-Kennung>`) liefert das PDF direkt per GET; es stammt aus iText
+und setzt jedes Textstück einzeln per `Tm`. `sameLineText()` verbindet unmittelbar aufeinanderfolgende Stücke mit gleicher
+y-Koordinate zu einer Zeile (Artikel – Preis – Steuerkennzeichen), die Zeilenreihenfolge bleibt die des Streams. Der Link
+enthält eine lange, nicht erratbare Kennung und gilt wie ein Passwort für diesen Bon: nicht öffentlich teilen; die App
+speichert ihn nicht.
 
 ### Einkaufszettel → Plan (`computeShoppingPlan()`)
 

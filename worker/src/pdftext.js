@@ -6,6 +6,8 @@
 export const INVOICE_PROVIDERS = [
   { host: "live-backend.vectron.cloud", path: /^\/consumer-api\/v\d+\/digital-invoice\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, name: "Vectron" },
   // Samuelson: Seite mit „Download"-Knopf; das PDF kommt als Antwort auf ein Formular (POST download=TRUE) an dieselbe Adresse.
+  // EDEKA e-Bon (e-receipts.io): der Link liefert direkt das PDF; die Kennung ist ein langer Hex-Wert.
+  { host: "edeka.e-receipts.io", path: /^\/api\/v1\/transaction\/getPosLogPdf\/[0-9a-f]{32,256}$/i, name: "EDEKA e-Bon" },
   { host: "digitalerbon.net", path: /^\/[0-9a-z]{3,12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, name: "Samuelson", download: "form-post" },
 ];
 
@@ -66,6 +68,40 @@ function textFromContent(content) {
     }
   }
   return out;
+}
+
+// Text mit Positionsangabe (Tm) in einfachen Schriften: Teile, die in derselben Zeile stehen (gleiche y-Koordinate und
+// unmittelbar hintereinander ausgegeben, z. B. Artikel – Preis – Steuerkennzeichen), werden zu einer Zeile verbunden.
+// Die Reihenfolge der Zeilen bleibt die des Streams. Gibt [] zurück, wenn kein solcher Text gefunden wird.
+function sameLineText(content) {
+  const re = /\/\w+\s+([\d.]+)\s+Tf|([-\d.]+)\s+[-\d.]+\s+[-\d.]+\s+[-\d.]+\s+([-\d.]+)\s+([-\d.]+)\s+Tm\s+(?:[-\d.]+\s+Tc\s+)?\(((?:\[\s\S]|[^\)])*)\)\s*Tj/g;
+  const rows = [];
+  let size = 10;
+  let m;
+  while ((m = re.exec(content))) {
+    if (m[1] !== undefined) {
+      size = parseFloat(m[1]) || 10;
+      continue;
+    }
+    const text = unescapePdfString(m[5]);
+    if (!text.trim()) continue;
+    const y = parseFloat(m[4]);
+    const seg = { x: parseFloat(m[3]), text, w: size * (Math.abs(parseFloat(m[2])) || 1) * 0.6 };
+    const last = rows[rows.length - 1];
+    if (last && Math.abs(last.y - y) < 1) last.segs.push(seg);
+    else rows.push({ y, segs: [seg] });
+  }
+  return rows.map((r) => {
+    r.segs.sort((a, b) => a.x - b.x);
+    let line = "";
+    for (const sg of r.segs) {
+      const col = Math.round(sg.x / sg.w);
+      const gap = col - line.length;
+      line += line ? " ".repeat(Math.max(1, Math.min(gap, 12))) : " ".repeat(Math.max(0, Math.min(col, 12)));
+      line += sg.text.replace(/^\s+/, (sp) => (line.trim() ? "" : sp));
+    }
+    return line.replace(/\s+$/, "");
+  });
 }
 
 // ---- Schriften mit Identity-H und ToUnicode-Tabelle (z. B. Samuelson/PDFsharp) ----
@@ -170,7 +206,10 @@ export async function pdfToText(bytes) {
   for (const content of streams) {
     if (!/\bT[jJ]\b/.test(content)) continue;
     if (cmap.size && /<[0-9a-fA-F]{4,}>\s*Tj/.test(content)) lines.push(...positionedText(content, cmap));
-    else lines.push(...textFromContent(content));
+    else {
+      const merged = sameLineText(content);
+      lines.push(...(merged.length ? merged : textFromContent(content)));
+    }
   }
   return lines.join("\n");
 }

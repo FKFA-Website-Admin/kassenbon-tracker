@@ -112,3 +112,50 @@ test("CID-Schrift mit ToUnicode: Zeilen nach Position sortiert und ausgerichtet"
   // y wächst nach unten (gespiegeltes Koordinatensystem): kleinere y-Werte stehen weiter oben
   assert.deepEqual(text.split("\n"), ["  Me t    a", "  Ba"]);
 });
+
+test("EDEKA e-Bon (e-receipts.io) wird erkannt", () => {
+  const tok = "ab12".repeat(32);
+  const ok = parseInvoiceUrl(`https://edeka.e-receipts.io/api/v1/transaction/getPosLogPdf/${tok}`);
+  assert.equal(ok.provider, "EDEKA e-Bon");
+  assert.equal(ok.download, "get");
+  assert.match(parseInvoiceUrl("https://edeka.e-receipts.io/api/v1/other/x").error, /Format/);
+  assert.match(parseInvoiceUrl(`https://evil.e-receipts.io/api/v1/transaction/getPosLogPdf/${tok}`).error, /nicht unterstützt/);
+});
+
+// Einfache Schrift mit Tm je Textstück (EDEKA/iText): Artikel, Preis und Steuerkennzeichen derselben Zeile werden verbunden.
+const TM_SAMPLE = `%PDF-1.4
+1 0 obj
+<< /Length 400 >>
+stream
+BT
+/F1 10 Tf
+1 0 0 1 10 700 Tm
+0.001 Tc
+(Foccacia)Tj
+0 Tc
+ET
+BT
+/F1 10 Tf
+1 0 0 1 120 700 Tm
+(5,20)Tj
+ET
+BT
+/F1 10 Tf
+1 0 0 1 200 700 Tm
+(A)Tj
+ET
+BT
+/F1 10 Tf
+1 0 0 1 10 688 Tm
+(Posten: 1)Tj
+ET
+endstream
+endobj
+`;
+
+test("Textstücke derselben Zeile werden zusammengeführt", async () => {
+  const lines = (await pdfToText(new TextEncoder().encode(TM_SAMPLE))).split("\n");
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /^ *Foccacia +5,20 +A$/);
+  assert.equal(lines[1].trim(), "Posten: 1");
+});
