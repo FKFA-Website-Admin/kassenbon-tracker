@@ -5,3 +5,7 @@ receipts/
 ~$*
 export/
 .dev.vars
+
+# Exporte der Dokumentation (enthalten Beispiel-Ausgaben, nicht öffentlich)
+docs/*.docx
+Kassenbon-App-Doku.zip
