@@ -380,6 +380,14 @@ wird auf ältere Bons desselben Artikels übertragen — außer bei loser Ware u
 Positionen, deren Preis stark abweicht (vermutlich eine andere Packungsgröße; die bleiben
 offen). Alle Änderungen werden protokolliert.
 
+**Menge schon beim Erfassen vorbelegt (seit 16.12.2026):** Beim Auslesen eines Bons sucht die App die Menge in dieser
+Reihenfolge: (1) Angabe im Bontext, (2) Gewicht bei loser Ware, (3) Standardpackung der Produktvariante, (4) **früher
+bestätigte Packung desselben Produkts** (gilt als bestätigt, wenn sich die letzten bestätigten Käufe nicht
+widersprechen), (5) **Packung eines ähnlich geschriebenen Produkts** (z. B. „OATLY BARISTA HAFERDRI" ↔ „Oatly Hafer
+Baris"; nur als **Vorschlag**, den du bestätigst). Eine neue Sorte („Quarkcreme Mango" statt „Kirsch") oder ein
+einzelnes Wort („Apfel") wird bewusst nicht zugeordnet. Zahlungszeilen wie „Bar", „Rückgeld" oder „Posten" zählen nicht
+mehr als Artikel.
+
 **Bio**: Im Produkt-Bearbeiten-Formular gibt es das Feld **Bio** (ungeklärt / ja / nein).
 „Bio …", „Bio Greno", „BIOE" und „Alnatura" im Namen führen nur zu einem **Vorschlag**
 („Als Bio übernehmen"); „ungeklärt" ist nicht dasselbe wie „nein".

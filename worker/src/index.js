@@ -3,6 +3,7 @@ import { APPROVALS, APPROVED, BASE_UNITS, evaluatePoint, bestValid, effectiveBio
 import { optimize } from "./optimize.js";
 import { parseLine, buildCatalog, matchLine } from "./shopping.js";
 import { pdfToText, parseInvoiceUrl } from "./pdftext.js";
+import { fuzzyPackMatch } from "./packmatch.js";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -232,11 +233,12 @@ async function enrichExtraction(env, extraction) {
     it.brand = categories.item_brands[i] || "";
   });
   // Packungsmenge je Position vorschlagen (nie geraten, siehe suggestPack).
+  const fuzzy = await loadPackCandidates(env);
   for (const it of extraction.items || []) {
     const type = correctItemType(it.name, it.total_price, it.item_type);
     if (type !== "product") continue;
     const prod = await env.DB.prepare(`SELECT id FROM products WHERE normalized_name = ?`).bind(normalize(it.name)).first();
-    const pack = await suggestPack(env, it.name, it.quantity, prod ? prod.id : null);
+    const pack = await suggestPack(env, it.name, it.quantity, prod ? prod.id : null, fuzzy, it.canonical_name);
     it.pack_qty = pack.qty;
     it.pack_unit = pack.unit;
     it.pack_source = pack.source;
@@ -493,6 +495,7 @@ function correctItemType(name, total, given) {
   const n = normalize(name);
   if (/^(summe|gesamtsumme|zwischensumme|sub ?total|total|gesamt|zu zahlen)$/.test(n)) return "subtotal";
   if (/^(mwst|mehrwertsteuer|ust)( |$)/.test(n)) return "subtotal"; // Steuerzeilen sind keine Artikel
+  if (/^(bar|rueckgeld|rückgeld|ohne|posten|gegeben|gegeben bar|ec|visa|mastercard|girocard|kartenzahlung|enthaltene mehrwertsteuer)$/.test(n)) return "subtotal"; // Zahlungs-/Restzeilen (nur ganze Zeile)
   if (/^leergut/.test(n)) return "deposit_return";
   if (/^pfand/.test(n)) return total != null && total < 0 ? "deposit_return" : "deposit";
   if (/(rabatt|coupon|gutschein)/.test(n) && total != null && total < 0) return "discount";
@@ -504,9 +507,11 @@ const PACK_STATUSES = ["offen", "vorgeschlagen", "bestaetigt"];
 const NO_PACK = { qty: null, unit: null, source: null, status: "offen" };
 
 // Packungsmenge vorschlagen — nie raten: (1) eindeutig aus dem Artikeltext, (2) lose Ware aus
-// der Waagenmenge, (3) bekannte Standardpackung der Produktvariante. Nur (3) mit vom Nutzer
-// bestätigter Standardpackung gilt direkt als bestätigt, sonst bleibt es ein Vorschlag.
-async function suggestPack(env, name, quantity, productId) {
+// der Waagenmenge, (3) bekannte Standardpackung der Produktvariante, (4) bereits bestätigte Packung
+// desselben Produkts aus früheren Bons, (5) bestätigte Packung eines ähnlich geschriebenen Produkts.
+// (3) und (4) gelten als bestätigt, wenn sie vom Nutzer bestätigt wurden und sich nicht widersprechen;
+// (5) bleibt immer ein Vorschlag (fuzzy: Kandidatenliste aus loadPackCandidates).
+async function suggestPack(env, name, quantity, productId, fuzzy = null, canonicalName = null) {
   const fromName = parsePackFromName(name);
   // "St." kann auch "Stern" heißen (z. B. "Metaxa 5 St.") → Stückangaben nur als Vorschlag.
   if (fromName) return { qty: fromName.qty, unit: fromName.unit, source: "bontext", status: fromName.unit === "Stück" ? "vorgeschlagen" : "bestaetigt" };
@@ -521,8 +526,47 @@ async function suggestPack(env, name, quantity, productId) {
       const confirmed = p.package_source === "manuell" || p.package_source === "verifiziert";
       return { qty: p.package_size, unit, source: "produktstamm", status: confirmed ? "bestaetigt" : "vorgeschlagen" };
     }
+    // (4) Dieselbe Produktvariante wurde früher schon mit bestätigter Packung gekauft (lose Ware zählt nicht).
+    const hist = (
+      await env.DB.prepare(
+        `SELECT i.pack_qty, i.pack_unit FROM items i JOIN receipts r ON r.id = i.receipt_id
+         WHERE i.product_id = ? AND i.pack_status = 'bestaetigt' AND i.pack_qty > 0 AND i.pack_unit IS NOT NULL
+           AND i.quantity = CAST(i.quantity AS INTEGER)
+         ORDER BY r.purchase_date DESC, i.id DESC LIMIT 5`
+      )
+        .bind(productId)
+        .all()
+    ).results;
+    if (hist.length) {
+      const same = hist.every((h) => h.pack_qty === hist[0].pack_qty && h.pack_unit === hist[0].pack_unit);
+      return { qty: hist[0].pack_qty, unit: hist[0].pack_unit, source: "produktstamm", status: same ? "bestaetigt" : "vorgeschlagen" };
+    }
+  }
+  // (5) Ähnlicher Name (andere Abkürzung desselben Artikels): nur als Vorschlag.
+  if (fuzzy && fuzzy.length) {
+    const m = fuzzyPackMatch(name, fuzzy) || (canonicalName ? fuzzyPackMatch(canonicalName, fuzzy) : null);
+    if (m) return { qty: m.qty, unit: m.unit, source: "produktstamm", status: "vorgeschlagen" };
   }
   return NO_PACK;
+}
+
+// Bestätigte Packungen aller Produkte (ohne lose Ware) als Kandidaten für die Ähnlichkeitssuche. Eine Abfrage je Bon.
+async function loadPackCandidates(env) {
+  const rows = (
+    await env.DB.prepare(
+      `SELECT p.normalized_name AS nname, p.canonical_name AS cname, i.pack_qty, i.pack_unit, COUNT(*) AS n
+       FROM items i JOIN products p ON p.id = i.product_id
+       WHERE i.pack_status = 'bestaetigt' AND i.pack_qty > 0 AND i.pack_unit IS NOT NULL
+         AND i.quantity = CAST(i.quantity AS INTEGER) AND (i.item_type IS NULL OR i.item_type = 'product')
+       GROUP BY p.id, i.pack_qty, i.pack_unit`
+    ).all()
+  ).results;
+  const out = [];
+  for (const r of rows) {
+    out.push({ name: r.nname, qty: r.pack_qty, unit: r.pack_unit, n: r.n });
+    if (r.cname && normalize(r.cname) !== r.nname) out.push({ name: r.cname, qty: r.pack_qty, unit: r.pack_unit, n: r.n });
+  }
+  return out;
 }
 
 // Explizit mitgeschickte pack_*-Felder gelten (null = bewusst offen). Fehlen sie ganz — älterer
