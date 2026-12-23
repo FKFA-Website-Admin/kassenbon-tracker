@@ -4,7 +4,8 @@ Kassenbons fotografieren, automatisch auslesen, auswerten. Dieses Dokument besch
 die App aus vier verschiedenen Blickwinkeln — such dir den Teil, der zu deinem
 Informationsbedarf passt.
 
-**Stand:** 06.11.2026 · Datenbank bis Migration 0010 · Code bis Commit „D1-Leselast der Preissuche".
+**Stand:** 23.12.2026 · Datenbank bis Migration 0010 · Code bis Commit „Packungsmenge beim Erfassen aus früheren Bons
+und ähnlichen Namen vorbelegen".
 Für die Nutzung der Daten in anderen Anwendungen (z. B. Finanz-Überblick) siehe
 [Daten für andere Anwendungen nutzen](#daten-für-andere-anwendungen-nutzen) in Teil 3.
 
@@ -737,8 +738,9 @@ Preis-Hinweis beim Speichern, die Einkaufsplanung sowie (V2, Lieferung 1) Packun
 Mengen-Nachpflege und manuelle Marktpreise, (Lieferung 2) Vergleichsgruppen mit Bio- und
 Freigaberegeln, (Lieferung 3) optimierte Marktlisten, (Lieferung 4) dynamische Einkaufsempfehlung
 und neue Navigation. Der Plan steht in `docs/V2-Umsetzungskonzept.md`. Danach kamen Direktimporte von
-Marktpreisen (ALDI, famila, REWE), digitale Bons (Vectron, Samuelson), Offline-Betrieb, der Einkaufszettel-Plan,
-die Preissuche und die Erfassungs-Uhrzeit in der Bon-Liste. **Offen** aus V2: Zusammenführen doppelter
+Marktpreisen (ALDI, famila, REWE), digitale Bons (Vectron, Samuelson, EDEKA), Offline-Betrieb, der Einkaufszettel-Plan,
+die Preissuche, die Erfassungs-Uhrzeit in der Bon-Liste, der Zugriffsschutz per Zugangsschlüssel (`APP_KEY`/`READ_KEY`),
+EDEKA-e-Bons und die Vorbelegung der Packungsmenge beim Erfassen. **Offen** aus V2: Zusammenführen doppelter
 Produktvarianten per Weiterleitung (`products.merged_into_id`).
 
 **Bewusst zurückgestellt** (Datenbasis noch zu gering oder geringere Priorität):
@@ -926,7 +928,12 @@ umgerechnet — vermeidet Float-Rundungsfehler bei Summen. Die API liefert Euro 
 3. Ein zweiter, **text-only** Aufruf (`classifyCategories()`) übernimmt: Marktkategorie,
    Handelskette, sowie je Artikel Lebensmittel-Kategorie, bereinigter Name und Marke.
    Getrennt vom Bild-Aufruf, damit dieselbe Funktion auch für die rückwirkende
-   Kategorisierung alter Bons (ohne Foto) wiederverwendet werden kann.
+   Kategorisierung alter Bons (ohne Foto) wiederverwendet werden kann. Danach schlägt
+   `suggestPack()` je Artikel die Packungsmenge vor: (1) Bontext, (2) Waagenmenge bei loser
+   Ware, (3) Standardpackung der Produktvariante, (4) bestätigte Packung desselben Produkts aus
+   den letzten fünf Käufen (bestätigt nur, wenn sie sich nicht widersprechen), (5) Packung eines
+   ähnlich geschriebenen Produkts (`fuzzyPackMatch()` in `worker/src/packmatch.js`, immer nur
+   Vorschlag; Kandidaten mit einer Abfrage je Bon aus `loadPackCandidates()`).
 4. Der Nutzer prüft/korrigiert im Frontend, bevor **`POST /api/receipts`** die
    endgültigen Daten speichert. Das Frontend schickt dabei auch den erkannten
    `canonical_name` und die Marke je Position mit — aber nur, solange der Artikeltext
@@ -936,7 +943,8 @@ umgerechnet — vermeidet Float-Rundungsfehler bei Summen. Die API liefert Euro 
    (`correctItemType()`): Das Modell stuft „SUMME", „Pfand…", „Leergut…" oder
    negative „Rabatt"-Zeilen gelegentlich als normale Produkte ein. Eindeutige Namen
    werden deshalb serverseitig zu `subtotal`, `deposit`, `deposit_return` bzw.
-   `discount` korrigiert.
+   `discount` korrigiert. Steuer- und Zahlungszeilen („MwSt…", „Bar", „Rückgeld", „Posten",
+   „EC", „girocard" u. ä., nur als ganze Zeile) werden zu `subtotal`.
 6. Direkt danach läuft der **Preis-Hinweis** (siehe unten); sein Ergebnis kommt als
    `price_alerts` in der Antwort von `POST /api/receipts` zurück.
 
@@ -1281,15 +1289,17 @@ Kassenbon-Tracker/
 ├── worker/src/index.js     Die gesamte API (Routing + Logik)
 ├── worker/src/*.js         Reine Funktionen ohne Datenbank, mit Tests unter worker/test/:
 │                           pack.js (Packungen/Grundpreis), compare.js (Vergleichsstatus), optimize.js
-│                           (Marktwahl), pdftext.js (PDF-Text), shopping.js (Einkaufszettel-Zuordnung)
+│                           (Marktwahl), pdftext.js (PDF-Text), shopping.js (Einkaufszettel-Zuordnung),
+│                           packmatch.js (Packungsmenge ähnlicher Artikelnamen)
 ├── frontend/
 │   ├── index.html           Die gesamte App-Oberfläche
 │   ├── manifest.json         PWA-Manifest
 │   ├── sw.js                 Service Worker
 │   └── icons/                 App-Icons (inkl. maskable)
 ├── upload/                  Referenzdokumente (Design-Guide, Fachkonzept, Logos)
-├── docs/                    Diagramme, V2-Konzept und Word-Export (Stand 14.10.2026, nicht mitgepflegt;
-│                            maßgeblich ist DOCUMENTATION.md; ebenso Kassenbon-App-Doku.zip im Wurzelordner)
+├── docs/                    Diagramme und V2-Konzept; dazu lokal ein Word-Export (nicht mitgepflegt, maßgeblich
+│                            ist DOCUMENTATION.md). Word-Export (`docs/*.docx`) und `Kassenbon-App-Doku.zip`
+│                            enthalten Beispiel-Ausgaben und sind per .gitignore vom Repository ausgeschlossen
 ├── DOCUMENTATION.md         Diese Dokumentation (Quelle)
 └── export/                  Persönliche Exporte (CSV) — per .gitignore ausgeschlossen
 ```
@@ -1415,7 +1425,7 @@ projektspezifisch).
 **`frontend/manifest.json`** — App-Name, Start-URL, Theme-Farbe, drei Icon-Größen
 inklusive eines `maskable`-Icons (für adaptive App-Icons auf Android).
 
-**`frontend/sw.js`** — Cache-Name als Versionsnummer (`bon-reader-shell-v2`); bei
+**`frontend/sw.js`** — Cache-Name als Versionsnummer (derzeit `bon-reader-shell-v3`); bei
 strukturellen Änderungen am Cache-Verhalten sollte diese Versionsnummer erhöht
 werden, damit installierte Apps sauber auf den neuen Cache umsteigen.
 
@@ -1426,8 +1436,8 @@ Vor Migrationen und größeren Änderungen: `npx wrangler d1 export kassenbon-tr
 Wiederherstellungstest ohne Eingriff in die echte Datenbank: die SQL-Datei in eine lokale
 SQLite-Datei laden (z. B. mit `sqlite3` oder Python `executescript`) und Zeilenzahlen sowie
 Summen vergleichen; das gleiche Verfahren eignet sich, um neue Migrationen vorab zu testen.
-`npm test` führt die Tests der Rechenlogik aus (`worker/test/pack.test.js` und
-`worker/test/compare.test.js`, `worker/test/optimize.test.js`).
+`npm test` führt die Tests der Rechenlogik aus (`worker/test/`: `pack`, `compare`, `optimize`, `pdftext`, `shopping`,
+`packmatch`).
 
 ## Einmaliger Direktimport von Marktpreisen (15.10.2026)
 
@@ -1508,8 +1518,8 @@ und zum Teilen existiert ein **öffentliches** GitHub-Repository:
   Git-Push-Workflow — ein Push veröffentlicht die App nicht.
 - Gepusht wird nur auf ausdrücklichen Wunsch, nicht automatisch nach jedem Commit.
 - Weil das Repository öffentlich ist: keine Exporte mit persönlichen Einkaufsdaten,
-  keine Tokens und keine `.env`-Dateien committen (`export/`, `.env`, `.wrangler/`
-  stehen in der `.gitignore`). `wrangler.toml` enthält nur Ressourcen-Bezeichner.
+  keine Tokens und keine `.env`-Dateien committen (`export/`, `receipts/`, `.env`, `.dev.vars`, `.wrangler/`
+  sowie die Doku-Exporte `docs/*.docx` und `Kassenbon-App-Doku.zip` stehen in der `.gitignore`). `wrangler.toml` enthält nur Ressourcen-Bezeichner.
 
 ## Nachbau durch andere (eigene Instanz aufsetzen)
 
@@ -1522,7 +1532,8 @@ Cloudflare-Konto und geht so vor:
 3. In `wrangler.toml` `database_id`, Datenbank- und Bucket-Namen auf die neuen Werte
    setzen (die vorhandene ID gehört zur Datenbank des Originals).
 4. Alle Migrationen anwenden: `wrangler d1 migrations apply <name>-db --remote`.
-5. Worker deployen: `wrangler deploy` — liefert die neue Worker-URL.
+5. Worker deployen: `wrangler deploy` — liefert die neue Worker-URL. Danach eigene Zugangsschlüssel setzen
+   (`wrangler secret put APP_KEY`, optional `READ_KEY`); ohne `APP_KEY` lehnt der Worker jede Anfrage ab.
 6. **Kritisch**: In `frontend/index.html` die Konstante `const API = '…'` auf die
    **eigene** Worker-URL ändern. Sie zeigt sonst auf den Worker des Originals — die
    Kopie würde dann mit fremden Daten arbeiten, statt mit der eigenen Datenbank.
